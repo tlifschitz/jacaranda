@@ -2,7 +2,7 @@ import { Carpet } from './carpet';
 import { Flowers, FlowerParams, REST_TILT, defaultFlowerParams } from './flowers';
 import { Rng } from './rng';
 import type { Tree } from './tree';
-import { WindParams, defaultWind, gustAt, headingAt, windAt } from './wind';
+import { WindParams, defaultWind, gustAt, windAt } from './wind';
 
 /**
  * El mundo simulado. No conoce el renderer: avanza con paso fijo y expone su
@@ -33,8 +33,8 @@ export interface WorldParams {
 
 export const defaultWorld: WorldParams = {
   seed: 20261208,
-  capacity: 800,
-  carpetCapacity: 26000,
+  capacity: 1500,
+  carpetCapacity: 34000,
   dt: 1 / 120,
   dropRate: 0.8,
   gustBoost: 9,
@@ -90,27 +90,41 @@ export class World {
   /**
    * El pasado lejano no se simula flor por flor: se resume. Para cada tramo
    * de ese pasado se apoyan tantas flores como habrían caído con el viento de
-   * ese momento, bajo el racimo del que salieron y corridas hacia donde
-   * soplaba. Ya están pegadas al piso, así que nadie las vio caer ni rodar.
+   * ese momento, y cada una se corre lo que ese viento la habría llevado
+   * durante la caída y, si soplaba fuerte, rodando por el suelo. Las
+   * proporciones salen de medir la simulación real, así que la alfombra con
+   * que se entra tiene la misma forma que la que se va formando después.
    */
   private layPast(): void {
     const p = this.params;
     const f = p.flower;
     const { tips, pos } = this.tree;
     const rng = this.rng;
+    const air = [0, 0, 0], low = [0, 0, 0];
     const bin = 5;
     for (let age = p.past; age > f.freshTime; age -= bin) {
-      const t = this.time + p.prewarm - age;
+      const t0 = this.time + p.prewarm - age;
       // 1.18: a veces se sueltan dos o tres juntas.
-      const expected = this.rateAt(t) * bin * 1.18;
+      const expected = this.rateAt(t0) * bin * 1.18;
       const n = Math.floor(expected) + (rng.next() < expected % 1 ? 1 : 0);
-      const h = headingAt(p.wind, t);
       for (let k = 0; k < n; k++) {
+        const t = t0 + rng.next() * bin;
         const tip = tips[Math.floor(rng.next() * tips.length)];
-        const drift = 0.4 + Math.abs(rng.gauss()) * 0.9;
-        const a = h + rng.gauss() * 0.4;
-        const x = pos[tip * 3] + Math.cos(a) * drift + rng.gauss() * 0.45;
-        const z = pos[tip * 3 + 2] + Math.sin(a) * drift + rng.gauss() * 0.45;
+        const tx = pos[tip * 3], ty = pos[tip * 3 + 1], tz = pos[tip * 3 + 2];
+        // En el aire: acompaña al viento a medias durante los segundos que tarda en caer.
+        windAt(p.wind, tx, ty * 0.6, tz, t, air);
+        const fall = (ty / 1.75) * rng.range(0.85, 1.2);
+        const carry = 0.8 * fall * rng.range(0.7, 1.35);
+        let x = tx + air[0] * carry + rng.gauss() * 0.3;
+        let z = tz + air[2] * carry + rng.gauss() * 0.3;
+        // En el suelo: si al caer soplaba fuerte, rodó un trecho más.
+        windAt(p.wind, x, 0.02, z, t + fall, low);
+        const push = Math.hypot(low[0], low[2]) - f.dragThreshold;
+        if (push > 0) {
+          const roll = rng.next() * rng.next() * 9;
+          x += low[0] * roll;
+          z += low[2] * roll;
+        }
         const size = f.size * (1 + f.sizeJitter * (rng.next() * 2 - 1));
         // Acostada hacia cualquier lado, con la boca algo levantada.
         const az = rng.next() * Math.PI * 2;
@@ -119,7 +133,7 @@ export class World {
         // Rotación que lleva el eje (0,1,0) a (ax, ay, azz).
         const w = 1 + ay;
         const l = 1 / Math.hypot(azz, -ax, w);
-        this.carpet.put(x, f.restHeight * (size / f.size), z, azz * l, 0, -ax * l, w * l, size, rng.next(), t + rng.next() * bin);
+        this.carpet.put(x, f.restHeight * (size / f.size), z, azz * l, 0, -ax * l, w * l, size, rng.next(), t);
       }
     }
   }

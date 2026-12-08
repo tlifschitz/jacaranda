@@ -5,12 +5,6 @@
 - **Que el aplastado se vea.** Las flores viejas ya quedan pegadas al piso y
   el viento no las mueve, pero al marchitarse solo se encogen: no quedan
   chatas contra el suelo.
-- **Borde de la alfombra demasiado definido.** El colchón de flores termina
-  casi en una línea alrededor del árbol. Debería difuminarse: cada vez menos
-  flores, más raleadas, a medida que se aleja del tronco. La causa es que el
-  pasado resumido (`layPast` en `src/sim/world.ts`) corre cada flor una
-  distancia corta y muy pareja desde su racimo; falta una cola larga de
-  flores que el viento lleva lejos.
 
 ## Árbol
 

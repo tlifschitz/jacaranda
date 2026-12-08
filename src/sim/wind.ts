@@ -35,7 +35,18 @@ export function headingAt(w: WindParams, t: number): number {
 }
 
 /**
- * Intensidad de ráfaga en [0, 1].
+ * Ventarrón: de tanto en tanto, por unos segundos, el viento sopla en serio.
+ * Es raro a propósito. Es lo que lleva flores lejos del árbol y desdibuja el
+ * borde de la alfombra, y también uno de esos acontecimientos que no se esperan.
+ */
+export function squallAt(t: number): number {
+  const q = Math.sin(0.0071 * t + 0.9) * Math.sin(0.0113 * t + 2.3);
+  const u = Math.min(1, Math.max(0, (q - 0.82) / 0.16));
+  return u * u * (3 - 2 * u);
+}
+
+/**
+ * Intensidad de ráfaga: entre 0 y 1 en un día normal, hasta cerca de 2 en un ventarrón.
  *
  * Dos escalas: una envolvente lenta decide cuándo hay viento (pausas largas,
  * episodios breves), y dentro de cada episodio viajan frentes de unos 20 m
@@ -54,7 +65,7 @@ export function gustAt(w: WindParams, x: number, z: number, t: number): number {
   const front =
     0.5 + 0.5 * Math.sin(0.9 * t - 0.3 * along + 0.8 * Math.sin(0.12 * across + 0.2 * t));
   const flutter = 0.5 + 0.5 * Math.sin(2.3 * t - 0.7 * along + 1.1 * across);
-  return e * e * e * (0.45 + 0.4 * front + 0.15 * flutter);
+  return e * e * e * (0.45 + 0.4 * front + 0.15 * flutter) + squallAt(t) * (0.6 + 0.6 * front);
 }
 
 /**
@@ -67,7 +78,7 @@ export function groundWindBound(w: WindParams, t: number): number {
   const c = Math.sin(0.023 * t + 0.6);
   // Margen por la variación espacial de la envolvente dentro de la escena.
   const e = Math.min(1, 0.5 + 0.5 * (0.5 * a + 0.3 * b + 0.2 * c) + 0.08);
-  const g = e * e * e;
+  const g = e * e * e + 1.2 * squallAt(t);
   return 0.35 * (w.base + w.gust * g + w.turbulence * (0.3 + 0.7 * g));
 }
 

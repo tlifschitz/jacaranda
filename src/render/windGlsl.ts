@@ -13,6 +13,10 @@ uniform float uTurbulence;
 highp float windHeading(highp float t) {
   return uWind.x + uWind.y * (0.65 * sin(0.013 * t) + 0.35 * sin(0.031 * t + 2.0));
 }
+float windSquall(highp float t) {
+  float q = sin(0.0071 * t + 0.9) * sin(0.0113 * t + 2.3);
+  return smoothstep(0.82, 0.98, q);
+}
 float windGust(vec2 p, highp float t) {
   highp float h = windHeading(t);
   vec2 dir = vec2(cos(h), sin(h));
@@ -24,7 +28,7 @@ float windGust(vec2 p, highp float t) {
   float e = 0.5 + 0.5 * (0.5 * a + 0.3 * b + 0.2 * c);
   float front = 0.5 + 0.5 * sin(0.9 * t - 0.3 * along + 0.8 * sin(0.12 * across + 0.2 * t));
   float flutter = 0.5 + 0.5 * sin(2.3 * t - 0.7 * along + 1.1 * across);
-  return e * e * e * (0.45 + 0.4 * front + 0.15 * flutter);
+  return e * e * e * (0.45 + 0.4 * front + 0.15 * flutter) + windSquall(t) * (0.6 + 0.6 * front);
 }
 vec3 windAt(vec3 p, highp float t) {
   highp float h = windHeading(t);
