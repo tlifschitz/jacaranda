@@ -167,7 +167,6 @@ void main() {
 export class TreeLayer {
   readonly object = new THREE.Group();
   private shed: THREE.InstancedBufferAttribute;
-  private seen = -1;
 
   constructor(tree: Tree, private canopy: Canopy, art: Art, sun: Sun, wind: WindParams, time: { value: number }) {
     const wu = { ...windUniforms(wind, time), uRegrow: { value: new THREE.Vector2(canopy.params.regrowDelay, canopy.params.regrowTime) } };
@@ -222,19 +221,19 @@ export class TreeLayer {
     leaves.frustumCulled = false;
     leaves.name = 'leaves';
 
-    const fill = new THREE.Mesh(buildFill(tree, canopy, art, sun.dir), flowerMesh.material);
-    fill.frustumCulled = false;
-    fill.name = 'fill';
-
-    this.object.add(bark, flowerMesh, fill);
+    this.object.add(bark, flowerMesh);
     if (art.tree.leafy > 0) this.object.add(leaves);
   }
 
-  /** Vuelve a leer qué flores quedan en la copa, solo si cayó alguna. */
+  /** Vuelve a leer qué flores quedan en la copa: solo los lugares que cambiaron. */
   update(): void {
-    if (this.seen === this.canopy.version) return;
-    this.seen = this.canopy.version;
+    const changed = this.canopy.changed;
+    if (!changed.length) return;
+    this.shed.clearUpdateRanges();
+    // Si cambiaron muchas de golpe (al armar el pasado), se sube todo.
+    if (changed.length <= 64) for (const i of changed) this.shed.addUpdateRange(i, 1);
     this.shed.needsUpdate = true;
+    changed.length = 0;
   }
 }
 
@@ -335,71 +334,6 @@ function shadeOf(tree: Tree, anchors: number[], sunDir: THREE.Vector3): Float32A
     shade[i] = Math.exp(-0.55 * blockers);
   }
   return shade;
-}
-
-/**
- * Racimos de relleno. Cada uno nace sobre la ramita, entre un nudo y el
- * anterior, y sus corolas se aprietan contra un eje: cuelgan de la rama, no
- * flotan alrededor.
- */
-function buildFill(tree: Tree, canopy: Canopy, art: Art, sunDir: THREE.Vector3): THREE.InstancedBufferGeometry {
-  const f = art.tree.fill;
-  const rng = new Rng(tree.count + 31);
-  const shade = shadeOf(tree, canopy.anchors, sunDir);
-  const n = canopy.anchors.length * f.panicles * f.flowers;
-  const aPos = new Float32Array(n * 3), aQuat = new Float32Array(n * 4);
-  const aMisc = new Float32Array(n * 4), aAnchor = new Float32Array(n * 3);
-  const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
-  const base = new THREE.Vector3(), tip = new THREE.Vector3(), parent = new THREE.Vector3();
-  const axis = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
-  const side = new THREE.Vector3(), dir = new THREE.Vector3();
-  let k = 0;
-  canopy.anchors.forEach((node, index) => {
-    tip.fromArray(tree.pos, node * 3);
-    parent.fromArray(tree.pos, tree.parent[node] * 3);
-    for (let p = 0; p < f.panicles; p++) {
-      // Nace en algún punto de la ramita.
-      base.copy(parent).lerp(tip, rng.range(0.25, 1));
-      // Sale hacia un costado de la rama, con algo de la dirección de la rama y de la luz.
-      axis.set(rng.gauss(), rng.gauss() * 0.6 + 0.35, rng.gauss()).normalize();
-      axis.addScaledVector(dir.fromArray(tree.tangent, node * 3), 0.5).normalize();
-      e1.crossVectors(axis, Math.abs(axis.y) > 0.9 ? side.set(1, 0, 0) : up).normalize();
-      e2.crossVectors(axis, e1);
-      const length = f.length * rng.range(0.7, 1.3);
-      for (let j = 0; j < f.flowers; j++, k++) {
-        const s = rng.next();
-        const a = rng.next() * Math.PI * 2;
-        const r = f.width * (1 - 0.6 * s) * (0.35 + 0.65 * Math.sqrt(rng.next()));
-        side.copy(e1).multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a));
-        aPos[k * 3] = base.x + axis.x * s * length + side.x * r;
-        aPos[k * 3 + 1] = base.y + axis.y * s * length + side.y * r;
-        aPos[k * 3 + 2] = base.z + axis.z * s * length + side.z * r;
-        const facing = 0.5 + 0.5 * side.dot(sunDir);
-        // Cada corola mira hacia afuera del eje y algo hacia abajo.
-        dir.copy(side).addScaledVector(axis, 0.35).addScaledVector(up, -0.45);
-        dir.x += rng.gauss() * 0.3; dir.y += rng.gauss() * 0.3; dir.z += rng.gauss() * 0.3;
-        q.setFromUnitVectors(up, dir.normalize());
-        aQuat[k * 4] = q.x; aQuat[k * 4 + 1] = q.y; aQuat[k * 4 + 2] = q.z; aQuat[k * 4 + 3] = q.w;
-        aMisc[k * 4] = canopy.params.flowerSize * rng.range(0.8, 1.2);
-        aMisc[k * 4 + 1] = rng.next();
-        aMisc[k * 4 + 2] = tree.flex[node];
-        aMisc[k * 4 + 3] = 0.22 + 0.78 * shade[index] * (0.55 + 0.45 * facing);
-        aAnchor[k * 3] = tip.x; aAnchor[k * 3 + 1] = tip.y; aAnchor[k * 3 + 2] = tip.z;
-      }
-    }
-  });
-  const source = createCanopyFlowerGeometry();
-  const g = new THREE.InstancedBufferGeometry();
-  g.index = source.index;
-  for (const name of Object.keys(source.attributes)) g.setAttribute(name, source.attributes[name]);
-  g.setAttribute('aPos', new THREE.InstancedBufferAttribute(aPos, 3));
-  g.setAttribute('aQuat', new THREE.InstancedBufferAttribute(aQuat, 4));
-  g.setAttribute('aMisc', new THREE.InstancedBufferAttribute(aMisc, 4));
-  g.setAttribute('aAnchor', new THREE.InstancedBufferAttribute(aAnchor, 3));
-  // Estas nunca caen.
-  g.setAttribute('aShed', new THREE.InstancedBufferAttribute(new Float32Array(n).fill(-1e6), 1));
-  g.instanceCount = n;
-  return g;
 }
 
 /**

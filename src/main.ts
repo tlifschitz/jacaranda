@@ -10,11 +10,11 @@ const seed = Number.isFinite(requested) && requested > 0 ? requested : (Math.ran
 // El árbol es siempre el mismo; lo que cambia en cada visita es lo que le pasa.
 const loadStart = performance.now();
 const tree = growTree();
-const world = new World({ ...defaultWorld, seed }, tree);
-// ?fill=N prueba otra cantidad de racimos de relleno por ramita (0 a 8).
+// ?fill=N prueba otra cantidad de racimos extra por ramita (0 a 8).
 const fill = Number(query.get('fill'));
-if (query.has('fill') && Number.isFinite(fill)) art.tree.fill.panicles = Math.min(8, Math.max(0, Math.round(fill)));
-
+const canopy = { ...defaultWorld.canopy };
+if (query.has('fill') && Number.isFinite(fill)) canopy.sidePanicles = Math.min(8, Math.max(0, Math.round(fill)));
+const world = new World({ ...defaultWorld, seed, canopy }, tree);
 // Variantes en exploración: ?view=bench sienta al visitante en el banco; ?shadow=1 le da sombra propia.
 const stage = new Stage(document.getElementById('scene') as HTMLCanvasElement, world, tree, art, {
   seated: query.get('view') === 'bench',

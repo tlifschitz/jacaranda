@@ -74,7 +74,7 @@ export const defaultFlowerParams: FlowerParams = {
   trimAngle: 0.6,
   restHeight: 0.008,
   restitution: 0.12,
-  groundLife: 10800,
+  groundLife: 21600,
   freshTime: 150,
   dragThreshold: 0.4,
 };

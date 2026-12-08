@@ -2,8 +2,18 @@ import { Rng } from './rng';
 import type { Tree } from './tree';
 
 export interface CanopyParams {
-  /** Cantidad aproximada de corolas en la copa. */
+  /** Cantidad aproximada de corolas en las panículas que rematan cada ramita. */
   flowers: number;
+  /**
+   * Racimos extra por ramita, a lo largo de ella: dan la masa violeta que de
+   * lejos tiene un jacarandá en flor. Sus flores caen como las demás.
+   */
+  sidePanicles: number;
+  /** Corolas en cada racimo extra. */
+  sideFlowers: number;
+  sideLength: number;
+  /** Radio en la base del racimo extra; se afina hacia la punta. */
+  sideWidth: number;
   /** Algo más grandes que las reales: de lejos, pocas flores grandes leen como muchas chicas. */
   flowerSize: number;
   /** Ramas de hasta este radio (m) llevan racimos. */
@@ -22,8 +32,14 @@ export const defaultCanopy: CanopyParams = {
   floweringRadius: 0.016,
   panicleLength: 0.36,
   panicleWidth: 0.15,
-  regrowDelay: 600,
-  regrowTime: 900,
+  sidePanicles: 6,
+  sideFlowers: 15,
+  sideLength: 0.32,
+  sideWidth: 0.075,
+  // Lento a propósito: a lo largo de una visita larga la copa se va raleando,
+  // pero el árbol sigue abriendo flores y no llega a pelarse.
+  regrowDelay: 10800,
+  regrowTime: 3600,
 };
 
 const NEVER = -1e6;
@@ -48,8 +64,8 @@ export class Canopy {
   readonly seed: Float32Array;
   /** Instante en que cayó la flor que ocupaba cada lugar. */
   readonly shed: Float32Array;
-  /** Cambia cada vez que cae una flor: el renderer sabe cuándo volver a leer. */
-  version = 0;
+  /** Lugares que cambiaron desde la última lectura: el renderer los vuelve a leer y vacía la lista. */
+  readonly changed: number[] = [];
 
   constructor(readonly params: CanopyParams, tree: Tree) {
     const c = params;
@@ -57,7 +73,9 @@ export class Canopy {
     for (let i = 1; i < tree.count; i++) {
       if (tree.radius[i] <= c.floweringRadius && tree.pos[i * 3 + 1] > 2.6) this.anchors.push(i);
     }
-    const per = (this.per = Math.max(15, Math.min(70, Math.round(c.flowers / this.anchors.length))));
+    const top = Math.max(15, Math.min(70, Math.round(c.flowers / this.anchors.length)));
+    const per = (this.per = top + c.sidePanicles * c.sideFlowers);
+    const extra = new Rng(tree.count + 31);
     const n = (this.count = per * this.anchors.length);
     this.pos = new Float32Array(n * 3);
     this.quat = new Float32Array(n * 4);
@@ -66,8 +84,9 @@ export class Canopy {
     this.seed = new Float32Array(n);
     this.shed = new Float32Array(n).fill(NEVER);
 
-    let k = 0;
-    for (const tip of this.anchors) {
+    for (let index = 0; index < this.anchors.length; index++) {
+      const tip = this.anchors[index];
+      let k = index * per;
       const tx = tree.pos[tip * 3], ty = tree.pos[tip * 3 + 1], tz = tree.pos[tip * 3 + 2];
       // La panícula sigue la rama y busca la luz.
       let ax = tree.tangent[tip * 3], ay = tree.tangent[tip * 3 + 1] + 0.7, az = tree.tangent[tip * 3 + 2];
@@ -81,7 +100,7 @@ export class Canopy {
       const e2x = ay * e1z - az * e1y, e2y = az * e1x - ax * e1z, e2z = ax * e1y - ay * e1x;
       const length = c.panicleLength * rng.range(0.7, 1.3);
       const width = c.panicleWidth * rng.range(0.8, 1.25);
-      for (let j = 0; j < per; j++, k++) {
+      for (let j = 0; j < top; j++, k++) {
         const s = rng.next();
         const a = rng.next() * Math.PI * 2;
         // Más ancha en la base, afinada hacia la punta.
@@ -105,6 +124,48 @@ export class Canopy {
         this.size[k] = c.flowerSize * rng.range(0.8, 1.2);
         this.seed[k] = rng.next();
       }
+
+      // Racimos extra: nacen sobre la ramita, entre este nudo y el anterior, y
+      // sus corolas se aprietan contra un eje. Cuelgan de la rama, no flotan.
+      const parent = tree.parent[tip] * 3;
+      const px = tree.pos[parent], py = tree.pos[parent + 1], pz = tree.pos[parent + 2];
+      for (let p = 0; p < c.sidePanicles; p++) {
+        const f = extra.range(0.25, 1);
+        const bx = px + (tx - px) * f, by = py + (ty - py) * f, bz = pz + (tz - pz) * f;
+        // Sale hacia un costado, con algo de la dirección de la rama y de la luz.
+        let gx = extra.gauss(), gy = extra.gauss() * 0.6 + 0.35, gz = extra.gauss();
+        l = 1 / Math.hypot(gx, gy, gz);
+        gx = gx * l + 0.5 * tree.tangent[tip * 3]; gy = gy * l + 0.5 * tree.tangent[tip * 3 + 1]; gz = gz * l + 0.5 * tree.tangent[tip * 3 + 2];
+        l = 1 / Math.hypot(gx, gy, gz);
+        gx *= l; gy *= l; gz *= l;
+        let ux: number, uy: number, uz: number;
+        if (Math.abs(gy) > 0.9) { ux = 0; uy = gz; uz = -gy; } else { ux = -gz; uy = 0; uz = gx; }
+        l = 1 / Math.hypot(ux, uy, uz);
+        ux *= l; uy *= l; uz *= l;
+        const vx = gy * uz - gz * uy, vy = gz * ux - gx * uz, vz = gx * uy - gy * ux;
+        const len = c.sideLength * extra.range(0.7, 1.3);
+        for (let j = 0; j < c.sideFlowers; j++, k++) {
+          const s = extra.next();
+          const a = extra.next() * Math.PI * 2;
+          const r = c.sideWidth * (1 - 0.6 * s) * (0.35 + 0.65 * Math.sqrt(extra.next()));
+          const cs = Math.cos(a), sn = Math.sin(a);
+          const sx = ux * cs + vx * sn, sy = uy * cs + vy * sn, sz = uz * cs + vz * sn;
+          this.pos[k * 3] = bx + gx * s * len + sx * r;
+          this.pos[k * 3 + 1] = by + gy * s * len + sy * r;
+          this.pos[k * 3 + 2] = bz + gz * s * len + sz * r;
+          this.side[k * 3] = sx; this.side[k * 3 + 1] = sy; this.side[k * 3 + 2] = sz;
+          let dx = sx + gx * 0.35 + extra.gauss() * 0.3;
+          let dy = sy + gy * 0.35 - 0.45 + extra.gauss() * 0.3;
+          let dz = sz + gz * 0.35 + extra.gauss() * 0.3;
+          l = 1 / Math.hypot(dx, dy, dz);
+          dx *= l; dy *= l; dz *= l;
+          const w = Math.max(1 + dy, 1e-4);
+          l = 1 / Math.hypot(dz, dx, w);
+          this.quat[k * 4] = dz * l; this.quat[k * 4 + 1] = 0; this.quat[k * 4 + 2] = -dx * l; this.quat[k * 4 + 3] = w * l;
+          this.size[k] = c.flowerSize * extra.range(0.8, 1.2);
+          this.seed[k] = extra.next();
+        }
+      }
     }
   }
 
@@ -118,7 +179,7 @@ export class Canopy {
       const i = anchor * this.per + Math.floor(rng.next() * this.per);
       if (t - this.shed[i] < grown) continue;
       this.shed[i] = t;
-      this.version++;
+      this.changed.push(i);
       return i;
     }
     return -1;
