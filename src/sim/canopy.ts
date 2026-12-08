@@ -62,6 +62,11 @@ export class Canopy {
   readonly side: Float32Array;
   readonly size: Float32Array;
   readonly seed: Float32Array;
+  /**
+   * Cuán expuesta al viento está cada ramita, de 0 a 1: las de afuera de la
+   * copa y las más finas, que son las que más se mueven, pierden más flores.
+   */
+  readonly exposure: Float32Array;
   /** Instante en que cayó la flor que ocupaba cada lugar. */
   readonly shed: Float32Array;
   /** Lugares que cambiaron desde la última lectura: el renderer los vuelve a leer y vacía la lista. */
@@ -73,6 +78,21 @@ export class Canopy {
     for (let i = 1; i < tree.count; i++) {
       if (tree.radius[i] <= c.floweringRadius && tree.pos[i * 3 + 1] > 2.6) this.anchors.push(i);
     }
+    // Exposición: mezcla de qué tan lejos del centro de la copa está la ramita y cuánto se mece.
+    const count = this.anchors.length;
+    let cx = 0, cy = 0, cz = 0, maxFlex = 1e-6;
+    for (const a of this.anchors) {
+      cx += tree.pos[a * 3] / count; cy += tree.pos[a * 3 + 1] / count; cz += tree.pos[a * 3 + 2] / count;
+      maxFlex = Math.max(maxFlex, tree.flex[a]);
+    }
+    const reach = this.anchors.map((a) => Math.hypot(tree.pos[a * 3] - cx, tree.pos[a * 3 + 1] - cy, tree.pos[a * 3 + 2] - cz));
+    const maxReach = Math.max(...reach);
+    this.exposure = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const e = 0.5 * (reach[i] / maxReach) + 0.5 * (tree.flex[this.anchors[i]] / maxFlex);
+      this.exposure[i] = 0.03 + 0.97 * e * e * e;
+    }
+
     const top = Math.max(15, Math.min(70, Math.round(c.flowers / this.anchors.length)));
     const per = (this.per = top + c.sidePanicles * c.sideFlowers);
     const extra = new Rng(tree.count + 31);

@@ -116,7 +116,7 @@ export class World {
       for (let k = 0; k < n; k++) {
         const t = t0 + rng.next() * bin;
         // Cada flor del suelo dejó un hueco en la copa; los más viejos ya volvieron a florecer.
-        const from = canopy.take(Math.floor(rng.next() * canopy.anchors.length), rng, t);
+        const from = this.release(t);
         if (from < 0) continue;
         const tx = pos[from * 3], ty = pos[from * 3 + 1], tz = pos[from * 3 + 2];
         // En el aire: acompaña al viento a medias durante los segundos que tarda en caer.
@@ -144,6 +144,34 @@ export class World {
         this.carpet.put(x, f.restHeight * (size / f.size), z, azz * l, 0, -ax * l, w * l, size, rng.next(), t);
       }
     }
+  }
+
+  /**
+   * Elige de dónde se suelta una flor y la saca de la copa. Se sueltan donde
+   * el viento sacude más: el frente de una ráfaga deja una estela a su paso, y
+   * las ramitas de afuera y las más finas pierden muchas más que las de
+   * adentro. Con el tiempo unas quedan casi peladas al lado de otras llenas.
+   * Devuelve la flor, o -1 si no encontró ninguna abierta.
+   */
+  private release(t: number): number {
+    const canopy = this.canopy;
+    const nodes = this.tree.pos;
+    const wind = this.params.wind;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let anchor = 0, best = -1;
+      for (let k = 0; k < 6; k++) {
+        const a = Math.floor(this.rng.next() * canopy.anchors.length);
+        const node = canopy.anchors[a] * 3;
+        const score = (0.08 + gustAt(wind, nodes[node], nodes[node + 2], t)) * canopy.exposure[a] * this.rng.next();
+        if (score > best) {
+          best = score;
+          anchor = a;
+        }
+      }
+      const i = canopy.take(anchor, this.rng, t);
+      if (i >= 0) return i;
+    }
+    return -1;
   }
 
   /** Flores por segundo que se desprenden en el instante t. */
@@ -183,24 +211,14 @@ export class World {
 
     // A veces se sueltan varias juntas desde el mismo racimo.
     const n = this.rng.next() < 0.12 ? 2 + Math.floor(this.rng.next() * 2) : 1;
-    // Se sueltan donde el viento sacude más: el frente de una ráfaga deja una
-    // estela de flores a su paso en lugar de soltarlas parejo en toda la copa.
     const canopy = this.canopy;
-    const nodes = this.tree.pos;
-    let anchor = 0, best = -1;
-    for (let k = 0; k < 4; k++) {
-      const a = Math.floor(this.rng.next() * canopy.anchors.length);
-      const node = canopy.anchors[a] * 3;
-      const score = (0.08 + gustAt(p.wind, nodes[node], nodes[node + 2], t)) * this.rng.next();
-      if (score > best) {
-        best = score;
-        anchor = a;
-      }
-    }
+    let anchor = -1;
     for (let k = 0; k < n; k++) {
-      // La flor que cae es una de las del racimo: deja su lugar vacío.
-      const i = canopy.take(anchor, this.rng, t);
+      // La flor que cae es una de las de la copa: deja su lugar vacío. Las que
+      // se sueltan juntas salen del mismo racimo.
+      const i = k && anchor >= 0 ? canopy.take(anchor, this.rng, t) : this.release(t);
       if (i < 0) continue;
+      anchor = Math.floor(i / canopy.per);
       const x = canopy.pos[i * 3], y = canopy.pos[i * 3 + 1], z = canopy.pos[i * 3 + 2];
       // La rama que la suelta se estaba moviendo con el viento.
       windAt(p.wind, x, y, z, t, this.push);

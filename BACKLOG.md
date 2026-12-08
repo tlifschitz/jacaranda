@@ -9,3 +9,8 @@
 - **Manchones de tierra demasiado regulares.** Las manchas amarillentas se
   repiten con un tamaño y un espaciado parejos: se lee como un patrón. Tendrían
   que variar de tamaño y de forma, y agruparse en algunas zonas y faltar en otras.
+
+## Sonido
+
+- **Sumar sonido.** Es lo que falta, junto con los dos puntos del suelo, para
+  que la experiencia se pueda compartir. Sin definir todavía qué se oye.
