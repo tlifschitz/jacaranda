@@ -79,10 +79,17 @@ export const art = {
    */
   sound: {
     volume: 0.6,
-    /** El aire: un soplo, no un rugido. */
-    air: 0.22,
-    /** El roce de la copa cuando pasa una ráfaga. */
-    rustle: 0.1,
+    /** Murmullo de las arboledas lejanas cuando les llega la ráfaga. */
+    grove: 0.5,
+    /** Dónde están (x, z en metros), hacia qué oído y en qué tono (Hz). */
+    groves: [
+      { position: [-45, -40] as const, pan: -0.6, tone: 520 },
+      { position: [40, -30] as const, pan: 0.55, tone: 680 },
+    ],
+    /** Silbido de las ramas finas en la ráfaga. */
+    whistle: 0.35,
+    /** Grosores (m) de las ramas que silban: cada uno da su altura. */
+    twigs: [0.0005, 0.0008, 0.0012],
     /** Pájaros lejanos: cada cuánto canta alguno (mínimo y máximo) y qué tan fuerte. */
     birds: { every: [6, 24] as const, gain: 0.05 },
     /** Un perro, muy de tanto en tanto. */

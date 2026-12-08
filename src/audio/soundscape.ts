@@ -1,15 +1,20 @@
 import type { Art } from '../art/direction';
 import type { World } from '../sim/world';
-import { gustAt, windAt } from '../sim/wind';
+import { windAt } from '../sim/wind';
 
 /**
  * El sonido del lugar. Nada está grabado: todo se genera acá, a partir del
- * mismo viento que mueve las ramas y lleva las flores. Cuando una ráfaga
- * cruza la copa, se la oye en el mismo instante en que se la ve.
+ * mismo viento que mueve las ramas y lleva las flores.
  *
- * Capas: el aire (un soplo medio, según el viento donde está parado quien
- * mira), el roce de la copa (un susurro que asoma con la ráfaga) y, muy de tanto
- * en tanto, algo vivo a lo lejos: pájaros, un perro.
+ * El viento no suena por sí mismo: suena cada cosa que el aire encuentra. Por
+ * eso no hay una capa de "ruido de viento" sino voces separadas, cada una con
+ * su propio viento:
+ *  - dos arboledas lejanas, a izquierda y derecha, cuyo murmullo crece cuando
+ *    la ráfaga llega hasta ellas (no al mismo tiempo que al árbol);
+ *  - las ramas finas del jacarandá, que silban: un tono cuya altura sube con
+ *    la velocidad del aire y baja con el grosor de la rama (tono eólico,
+ *    f = 0,2 · velocidad / diámetro). Con brisa no se oyen; asoman en la ráfaga.
+ * En calma queda casi silencio, y sobre eso lo vivo: pájaros, un perro lejos.
  *
  * Un navegador no deja sonar nada hasta que la persona hace un gesto. Se
  * intenta arrancar con el primer movimiento; si el navegador pide más, arranca
@@ -19,15 +24,15 @@ export class Soundscape {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private analyser!: AnalyserNode;
-  private air!: { gain: GainNode; filter: BiquadFilterNode };
-  private rustle!: { gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNode };
+  private groves: { gain: GainNode; filter: BiquadFilterNode; x: number; z: number }[] = [];
+  private twigs: { gain: GainNode; filter: BiquadFilterNode; diameter: number }[] = [];
   private far!: GainNode;
   private noise!: AudioBuffer;
   private muted = false;
   private out = [0, 0, 0];
   private timers: number[] = [];
 
-  constructor(private world: World, private art: Art, private listener: readonly [number, number, number]) {
+  constructor(private world: World, private art: Art) {
     const events = ['pointermove', 'pointerdown', 'pointerup', 'keydown', 'touchend'] as const;
     const wake = () => {
       this.start();
@@ -99,50 +104,38 @@ export class Soundscape {
       return n;
     };
 
-    // Un ruido parejo suena a lluvia. El viento respira: todo lo que es aire
-    // pasa por un vaivén lento e irregular, hecho de dos ondas que no coinciden.
-    const breath = ctx.createGain();
-    breath.gain.value = 0.7;
-    for (const [rate, depth] of [[0.11, 0.2], [0.29, 0.1]]) {
-      const lfo = ctx.createOscillator();
-      lfo.frequency.value = rate;
-      const amount = ctx.createGain();
-      amount.gain.value = depth;
-      lfo.connect(amount).connect(breath.gain);
-      lfo.start();
+    // Arboledas lejanas: una banda angosta y sorda. De lejos el follaje no
+    // sisea: el aire se come los agudos y queda un murmullo.
+    for (const g of s.groves) {
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = g.tone;
+      band.Q.value = 1.4;
+      const dull = ctx.createBiquadFilter();
+      dull.type = 'lowpass';
+      dull.frequency.value = 1300;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = g.pan;
+      source().connect(band).connect(dull).connect(gain).connect(pan).connect(this.master);
+      this.groves.push({ gain, filter: band, x: g.position[0], z: g.position[1] });
     }
-    breath.connect(this.master);
 
-    // El aire: un soplo de tono medio. Sin graves profundos, que suenan a
-    // tormenta, y sin agudos, que suenan a llovizna.
-    const airLow = ctx.createBiquadFilter();
-    airLow.type = 'highpass';
-    airLow.frequency.value = 160;
-    const airFilter = ctx.createBiquadFilter();
-    airFilter.type = 'lowpass';
-    airFilter.frequency.value = 420;
-    airFilter.Q.value = 0.7;
-    const airSoft = ctx.createBiquadFilter();
-    airSoft.type = 'lowpass';
-    airSoft.frequency.value = 1100;
-    const airGain = ctx.createGain();
-    airGain.gain.value = 0;
-    source().connect(airLow).connect(airFilter).connect(airSoft).connect(airGain).connect(breath);
-    this.air = { gain: airGain, filter: airFilter };
-
-    // El roce de la copa: apenas un susurro en una banda media, que asoma solo con la ráfaga.
-    const band = ctx.createBiquadFilter();
-    band.type = 'bandpass';
-    band.frequency.value = 1000;
-    band.Q.value = 0.9;
-    const high = ctx.createBiquadFilter();
-    high.type = 'lowpass';
-    high.frequency.value = 2200;
-    const rustleGain = ctx.createGain();
-    rustleGain.gain.value = 0;
-    const pan = ctx.createStereoPanner();
-    source().connect(band).connect(high).connect(rustleGain).connect(pan).connect(breath);
-    this.rustle = { gain: rustleGain, filter: band, pan };
+    // Ramas finas: cada grosor silba en su altura. Un filtro muy angosto sobre
+    // ruido da un tono con aliento, que tiembla solo, como un silbido de verdad.
+    s.twigs.forEach((diameter, i) => {
+      const tone = ctx.createBiquadFilter();
+      tone.type = 'bandpass';
+      tone.frequency.value = 200;
+      tone.Q.value = 28;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = (i / Math.max(1, s.twigs.length - 1)) * 0.8 - 0.4;
+      source().connect(tone).connect(gain).connect(pan).connect(this.master);
+      this.twigs.push({ gain, filter: tone, diameter });
+    });
 
     // Lo lejano: apagado y con un eco corto, que es lo que lo pone lejos.
     this.far = ctx.createGain();
@@ -172,18 +165,23 @@ export class Soundscape {
     const t = this.world.time;
     const now = ctx.currentTime;
 
-    const [x, y, z] = this.listener;
-    windAt(wind, x, y, z, t, this.out);
-    const speed = Math.min(1.5, Math.hypot(this.out[0], this.out[2]) / 2.5);
-    this.air.gain.gain.setTargetAtTime(s.air * (0.1 + Math.pow(speed, 1.3)), now, 0.6);
-    this.air.filter.frequency.setTargetAtTime(380 + 320 * speed, now, 0.6);
+    // Cada arboleda con el viento que le llega a ella. El ruido del follaje
+    // crece mucho más rápido que la velocidad: con brisa casi no existe.
+    for (const g of this.groves) {
+      windAt(wind, g.x, 6, g.z, t, this.out);
+      const v = Math.min(1.6, Math.hypot(this.out[0], this.out[2]) / 2.2);
+      g.gain.gain.setTargetAtTime(s.grove * v * v * v, now, 0.9);
+    }
 
-    const gust = Math.min(1.6, gustAt(wind, 0, 0, t));
-    this.rustle.gain.gain.setTargetAtTime(s.rustle * Math.pow(gust, 1.5), now, 0.5);
-    this.rustle.filter.frequency.setTargetAtTime(900 + 500 * gust, now, 0.5);
-    // La ráfaga cruza la copa de un lado al otro.
-    const across = gustAt(wind, 3, 0, t) - gustAt(wind, -3, 0, t);
-    this.rustle.pan.pan.setTargetAtTime(Math.max(-0.6, Math.min(0.6, across * 1.5)), now, 0.3);
+    // Las ramas del árbol, con el viento de la copa.
+    windAt(wind, 0, 5, 0, t, this.out);
+    const speed = Math.hypot(this.out[0], this.out[2]);
+    const push = Math.min(1.5, speed / 2.5);
+    for (const w of this.twigs) {
+      const f = Math.min(1400, Math.max(60, (0.2 * speed) / w.diameter));
+      w.filter.frequency.setTargetAtTime(f, now, 0.3);
+      w.gain.gain.setTargetAtTime(s.whistle * Math.pow(push, 4), now, 0.5);
+    }
   }
 
   private later(seconds: number, run: () => void): void {

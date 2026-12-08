@@ -22,8 +22,8 @@ const stage = new Stage(document.getElementById('scene') as HTMLCanvasElement, w
   ownShadow: query.get('shadow') === '1',
 });
 
-// Quien oye está donde está quien mira. ?mute=1 arranca en silencio; la tecla M lo alterna.
-const sound = new Soundscape(world, art, art.camera.position);
+// ?mute=1 arranca en silencio; la tecla M lo alterna.
+const sound = new Soundscape(world, art);
 if (query.get('mute') === '1') sound.setMuted(true);
 
 const loadMs = performance.now() - loadStart;
