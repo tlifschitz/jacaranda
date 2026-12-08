@@ -47,33 +47,64 @@ float noise3(vec3 p) {
     mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y),
     f.z);
 }
-// Relieve de la corteza: surcos largos a lo largo de la rama, cortados por
-// grietas más cortas. 0 en el fondo del surco, 1 en la cresta.
-float bark(vec3 p, vec3 axis) {
-  // Estira el ruido a lo largo de la rama.
-  vec3 q = p - axis * dot(p, axis) * 0.86;
-  float ridges = 1.0 - abs(2.0 * noise3(q * 46.0) - 1.0);
-  float plates = noise3(p * 13.0 + 7.0);
-  return ridges * 0.7 + plates * 0.3;
+vec3 hash33(vec3 p) {
+  p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
+  return fract(sin(p) * 43758.5453);
+}
+// Corteza de jacarandá: placas chicas y alargadas, como escamas, separadas por
+// grietas finas. Devuelve la distancia a la grieta más cercana (0 en la grieta)
+// y un número propio de cada placa.
+vec2 plates(vec3 p, vec3 axis) {
+  // Las placas son unas tres veces más largas que anchas, a lo largo de la rama.
+  vec3 q = (p - axis * dot(p, axis) * 0.68) * 62.0;
+  // Solo se miran las ocho celdas alrededor de la esquina más cercana: con los
+  // centros en la mitad interior de cada celda alcanza, y cuesta un tercio.
+  vec3 cell = floor(q - 0.5), f = q - cell;
+  float d1 = 9.0, d2 = 9.0, id = 0.0;
+  for (int k = 0; k <= 1; k++) for (int j = 0; j <= 1; j++) for (int i = 0; i <= 1; i++) {
+    vec3 o = vec3(float(i), float(j), float(k));
+    vec3 r = hash33(cell + o);
+    float d = length(o + 0.25 + 0.5 * r - f);
+    if (d < d1) { d2 = d1; d1 = d; id = r.x; } else if (d < d2) { d2 = d; }
+  }
+  return vec2(d2 - d1, id);
 }
 void main() {
   vec3 n = normalize(vNormal);
   vec3 axis = normalize(vAxis);
-  float h = bark(vRest, axis);
-  // El relieve desvía la normal: así los surcos toman luz y sombra de verdad.
+  vec2 plate = plates(vRest, axis);
+  // De lejos las grietas son más finas que un píxel: se funden en vez de titilar.
+  float far = smoothstep(0.25, 0.9, length(fwidth(vRest)) * 62.0);
+  float crack = mix(smoothstep(0.0, 0.16, plate.x), 0.8, far);
+  // Cada placa tiene su grano y se levanta apenas en los bordes.
+  float grain = noise3(vRest * vec3(150.0, 40.0, 150.0)) * (1.0 - far);
+  float h = crack * (0.8 + 0.2 * grain) + 0.1 * plate.y * (1.0 - far);
+  // El relieve desvía la normal: así las grietas toman luz y sombra de verdad.
   // La pendiente sale de comparar con los píxeles vecinos, sin volver a calcular la corteza.
   vec3 dpdx = dFdx(vRest), dpdy = dFdy(vRest);
   vec3 r1 = cross(dpdy, n), r2 = cross(n, dpdx);
   float det = dot(dpdx, r1);
   vec3 slope = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
-  n = normalize(abs(det) * n - 0.0022 * slope);
+  n = normalize(abs(det) * n - 0.0016 * slope);
 
-  vec3 albedo = uBark * mix(0.5, 1.2, smoothstep(0.25, 0.85, h));
+  // Gris pardo claro; cada placa con su tono, algunas más grises, y las grietas oscuras.
+  float tone = mix(1.0, 0.82 + 0.36 * plate.y, 1.0 - far);
+  vec3 albedo = uBark * tone * mix(0.42, 1.0, crack) * (0.92 + 0.16 * grain);
+  albedo = mix(albedo, albedo.ggg * vec3(1.02, 1.0, 0.97), 0.35 * step(0.6, plate.y) * (1.0 - far));
+  // Manchas grandes, más claras o más oscuras, de sol y de años.
+  albedo *= 0.88 + 0.24 * noise3(vRest * 2.3 + 11.0);
   // Algo de verdín en las partes que miran al cielo y cerca del suelo.
-  float moss = smoothstep(0.55, 0.8, noise3(vRest * 3.1)) * smoothstep(1.6, 0.2, vRest.y) * 0.35;
-  albedo = mix(albedo, vec3(0.2, 0.24, 0.13), moss);
+  float moss = smoothstep(0.55, 0.8, noise3(vRest * 3.1)) * smoothstep(1.6, 0.2, vRest.y) * 0.3;
+  albedo = mix(albedo, vec3(0.24, 0.27, 0.16), moss);
+  // Unas pocas manchas de liquen: costras claras, gris verdosas, de bordes
+  // comidos, y muy de vez en cuando una amarilla. Solo en zonas del tronco, no parejo.
+  float where = smoothstep(0.5, 0.75, noise3(vRest * 2.6 + 40.0));
+  float spot = noise3(vRest * 21.0 + 5.0) + 0.25 * (noise3(vRest * 70.0) - 0.5);
+  float lichen = where * smoothstep(0.7, 0.76, spot);
+  vec3 crust = mix(vec3(0.74, 0.78, 0.72), vec3(0.7, 0.66, 0.3), step(0.86, noise3(vRest * 6.0 + 90.0)));
+  albedo = mix(albedo, crust * (0.85 + 0.15 * crack), lichen * 0.62);
   float direct = clamp(dot(n, uSunDir), 0.0, 1.0) * sunlight(vWorld + n * 0.03, 0.003, h * 6.28);
-  vec3 ambient = mix(uBounce, uSky, n.y * 0.5 + 0.5) * 1.15 * mix(0.6, 1.0, h);
+  vec3 ambient = mix(uBounce, uSky, n.y * 0.5 + 0.5) * 1.15 * mix(0.6, 1.0, crack);
   gl_FragColor = vec4(albedo * (uSun * direct + ambient), 1.0);
   #include <colorspace_fragment>
 }`;

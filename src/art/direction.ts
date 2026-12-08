@@ -53,7 +53,8 @@ export const art = {
 
   tree: {
     /** Corteza gris parda, casi a contraluz. */
-    bark: 0x6e6055,
+    /** Gris pardo claro, como la corteza del jacarandá adulto. */
+    bark: 0x9b8d7b,
     /** Verde nuevo, algo amarillo: hojas recién salidas. */
     leaf: 0x66803a,
     /** Fracción de ramitas que ya tienen hojas. Ninguna: en noviembre el árbol florece pelado, todo violeta. */
