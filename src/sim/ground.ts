@@ -17,11 +17,64 @@ export function pathAt(x: number, z: number): number {
   return Math.min(1, Math.max(0, (1.25 - d) / 0.3));
 }
 
+/** Azar fijo por celda de una grilla. Con enteros, para que el shader dé exactamente lo mismo. */
+function cell(x: number, z: number): number {
+  let h = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(z | 0, 0x165667b1);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  h ^= h >>> 15;
+  return (h >>> 8) / 16777216;
+}
+
+/** Ruido suave en [0, 1], sin dirección ni período: lo que le faltaba a los manchones. */
+export function noiseAt(x: number, z: number): number {
+  const ix = Math.floor(x), iz = Math.floor(z);
+  let fx = x - ix, fz = z - iz;
+  fx = fx * fx * (3 - 2 * fx);
+  fz = fz * fz * (3 - 2 * fz);
+  const a = cell(ix, iz), b = cell(ix + 1, iz), c = cell(ix, iz + 1), d = cell(ix + 1, iz + 1);
+  return a + (b - a) * fx + (c - a + (a - b - c + d) * fx) * fz;
+}
+
 export function roughnessAt(x: number, z: number): number {
-  const a = Math.sin(0.9 * x + 1.3 * z + 0.5) * Math.sin(1.1 * z - 0.7 * x);
-  const b = Math.sin(2.3 * x - 1.9 * z + 2.1);
-  const c = Math.sin(5.1 * x + 4.3 * z);
-  const grass = Math.min(1, Math.max(0, 0.5 + 0.5 * (0.5 * a + 0.3 * b + 0.2 * c) * 1.4));
+  // Se deforma el plano antes de mirar el ruido: las manchas salen torcidas, no redondas.
+  const wx = x + 1.6 * (noiseAt(0.31 * x + 11.3, 0.31 * z + 4.7) - 0.5);
+  const wz = z + 1.6 * (noiseAt(0.31 * x + 37.1, 0.31 * z + 23.9) - 0.5);
+  // Dos tamaños de mancha mezclados.
+  const v = 0.62 * noiseAt(0.5 * wx, 0.5 * wz) + 0.38 * noiseAt(1.4 * wx + 7.7, 1.4 * wz + 3.1);
+  // Zonas grandes: en unas la tierra asoma seguido, en otras casi no hay.
+  const zone = Math.min(1, Math.max(0, (noiseAt(0.11 * x + 5.2, 0.11 * z + 9.4) - 0.3) / 0.4));
+  const bare = 0.2 + 0.32 * zone * zone * (3 - 2 * zone);
+  const grass = Math.min(1, Math.max(0, (v - bare) * 3.2 + 0.25));
   // El sendero es liso: ahí las flores no se frenan.
   return grass * (1 - pathAt(x, z));
 }
+
+/** Las mismas funciones para los shaders. Si se cambia arriba, se cambia acá. */
+export const groundGlsl = /* glsl */ `
+float groundCell(ivec2 i) {
+  uint h = (uint(i.x) * 0x27d4eb2du) ^ (uint(i.y) * 0x165667b1u);
+  h = (h ^ (h >> 15)) * 0x2c1b3c6du;
+  h = (h ^ (h >> 12)) * 0x297a2d39u;
+  h ^= h >> 15;
+  return float(h >> 8) / 16777216.0;
+}
+float groundNoise(vec2 p) {
+  vec2 fl = floor(p), f = p - fl;
+  ivec2 i = ivec2(fl);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = groundCell(i), b = groundCell(i + ivec2(1, 0)), c = groundCell(i + ivec2(0, 1)), d = groundCell(i + ivec2(1, 1));
+  return a + (b - a) * f.x + (c - a + (a - b - c + d) * f.x) * f.y;
+}
+float groundPath(vec2 p) {
+  float center = -8.5 + 1.8 * sin(0.11 * p.x + 0.6) + 0.03 * p.x;
+  return clamp((1.25 - abs(p.y - center)) / 0.3, 0.0, 1.0);
+}
+// Aspereza sin el sendero, que el suelo pinta aparte.
+float groundRoughness(vec2 p) {
+  vec2 w = p + 1.6 * (vec2(groundNoise(0.31 * p + vec2(11.3, 4.7)), groundNoise(0.31 * p + vec2(37.1, 23.9))) - 0.5);
+  float v = 0.62 * groundNoise(0.5 * w) + 0.38 * groundNoise(1.4 * w + vec2(7.7, 3.1));
+  float zone = smoothstep(0.3, 0.7, groundNoise(0.11 * p + vec2(5.2, 9.4)));
+  return clamp((v - (0.2 + 0.32 * zone)) * 3.2 + 0.25, 0.0, 1.0);
+}
+`;

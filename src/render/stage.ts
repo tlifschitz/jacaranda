@@ -1,3 +1,4 @@
+import { groundGlsl } from '../sim/ground';
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import type { Art } from '../art/direction';
@@ -138,32 +139,21 @@ float noise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
-// Misma expresión que roughnessAt en sim/ground.ts: donde hay pasto, las flores se frenan.
-float roughness(vec2 p) {
-  float a = sin(0.9 * p.x + 1.3 * p.y + 0.5) * sin(1.1 * p.y - 0.7 * p.x);
-  float b = sin(2.3 * p.x - 1.9 * p.y + 2.1);
-  float c = sin(5.1 * p.x + 4.3 * p.y);
-  return clamp(0.5 + 0.5 * (0.5 * a + 0.3 * b + 0.2 * c) * 1.4, 0.0, 1.0);
-}
-// Misma expresión que pathAt en sim/ground.ts.
-float path(vec2 p) {
-  float center = -8.5 + 1.8 * sin(0.11 * p.x + 0.6) + 0.03 * p.x;
-  return clamp((1.25 - abs(p.y - center)) / 0.3, 0.0, 1.0);
-}
+${groundGlsl}
 void main() {
   vec2 p = vWorld.xz;
   float d = length(p - cameraPosition.xz);
   float detail = 1.0 - smoothstep(4.0, 30.0, d);
   float fine = noise(p * 9.0) * 0.6 + noise(p * 37.0) * 0.4;
   // El borde entre pasto y tierra es irregular, no una curva de nivel.
-  float cover = smoothstep(0.06, 0.42, roughness(p) + (fine - 0.5) * 0.5 * detail + 0.25 * (noise(p * 1.7) - 0.5));
+  float cover = smoothstep(0.06, 0.42, groundRoughness(p) + (fine - 0.5) * 0.5 * detail + 0.25 * (noise(p * 1.7) - 0.5));
   vec3 grass = mix(uGrass, uGrassLight, noise(p * 0.8) * 0.6 + fine * 0.4 * detail);
   // Briznas: variación fina de luz, solo de cerca.
   grass *= 0.85 + 0.3 * noise(vec2(p.x * 60.0, p.y * 14.0)) * detail;
   vec3 dirt = uDirt * (0.88 + 0.24 * fine);
   vec3 c = mix(dirt, grass, cover);
   // Sendero: polvo de ladrillo, con el borde comido por el pasto.
-  float onPath = smoothstep(0.25, 0.75, path(p) + (fine - 0.5) * 0.5 * detail);
+  float onPath = smoothstep(0.25, 0.75, groundPath(p) + (fine - 0.5) * 0.5 * detail);
   c = mix(c, uPath * (0.9 + 0.2 * fine), onPath);
   // Sol moteado por la copa; el cielo llena las sombras.
   float sun = sunlight(vWorld, 0.0065, hash(p * 91.0) * 6.28);
