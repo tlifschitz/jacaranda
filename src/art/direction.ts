@@ -60,6 +60,11 @@ export const art = {
     floweringRadius: 0.016,
     panicleLength: 0.36,
     panicleWidth: 0.15,
+    /** Verde nuevo, algo amarillo: hojas recién salidas. */
+    leaf: 0x66803a,
+    /** Fracción de ramitas que ya tienen hojas. Pocas: el árbol florece casi pelado. */
+    leafy: 0.4,
+    leafLength: 0.3,
   },
 
   /** Matas de pasto alrededor del árbol. Distancias en metros. */

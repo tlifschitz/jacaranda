@@ -110,6 +110,54 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
 
+const leafVertex = /* glsl */ `
+attribute vec3 aPos;
+attribute vec4 aQuat;
+attribute vec4 aMisc; // largo, semilla, flexibilidad, sombra propia
+attribute vec3 aAnchor;
+varying vec3 vNormal;
+varying float vSeed;
+varying float vLight;
+varying float vAlong;
+${QUAT_ROTATE}
+${windGlsl}
+void main() {
+  vec3 move = sway(aAnchor, aMisc.z);
+  // La hoja es liviana: la punta se mueve más que el pie, y despacio.
+  float ph = aMisc.y * 40.0;
+  float s = length(windAt(aAnchor, uTime));
+  float tip = position.y * position.y * aMisc.x;
+  move += tip * (0.02 + 0.07 * s) * vec3(sin(0.9 * uTime + ph), 0.6 * sin(0.7 * uTime + 1.7 * ph), sin(1.1 * uTime + 0.6 * ph));
+  vec3 world = aPos + move + rotate(aQuat, position * aMisc.x);
+  vNormal = rotate(aQuat, normal);
+  vSeed = aMisc.y;
+  vLight = aMisc.w;
+  vAlong = position.y;
+  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+}`;
+
+const leafFragment = /* glsl */ `
+uniform vec3 uSunDir;
+uniform vec3 uSun;
+uniform vec3 uSky;
+uniform vec3 uBounce;
+uniform vec3 uLeaf;
+varying vec3 vNormal;
+varying float vSeed;
+varying float vLight;
+varying float vAlong;
+void main() {
+  vec3 n = normalize(vNormal);
+  if (!gl_FrontFacing) n = -n;
+  vec3 albedo = uLeaf * (0.8 + 0.4 * vSeed) * mix(0.85, 1.1, vAlong);
+  float ndl = dot(n, uSunDir);
+  // Hoja fina: de frente refleja, a contraluz se enciende.
+  float direct = clamp(ndl * 0.6 + 0.4, 0.0, 1.0) + 0.6 * clamp(-ndl, 0.0, 1.0);
+  vec3 ambient = mix(uBounce, uSky, n.y * 0.5 + 0.5);
+  gl_FragColor = vec4(albedo * (uSun * direct * vLight + ambient), 1.0);
+  #include <colorspace_fragment>
+}`;
+
 /** Dibuja el árbol: ramas y racimos. Lee el esqueleto; no lo modifica. */
 export class TreeLayer {
   readonly object = new THREE.Group();
@@ -153,7 +201,20 @@ export class TreeLayer {
     sun.addCaster(branches, depth(barkVertex));
     sun.addCaster(flowers, depth(canopyVertex));
 
-    this.object.add(bark, canopy);
+    // Las hojas no proyectan sombra: son pocas y finas, y en el mapa de sombras solo agregarían ruido.
+    const leaves = new THREE.Mesh(
+      buildLeaves(tree, art, sun.dir),
+      new THREE.ShaderMaterial({
+        vertexShader: leafVertex,
+        fragmentShader: leafFragment,
+        side: THREE.DoubleSide,
+        uniforms: { ...wu, ...sun.uniforms, uLeaf: { value: new THREE.Color(art.tree.leaf) } },
+      }),
+    );
+    leaves.frustumCulled = false;
+    leaves.name = 'leaves';
+
+    this.object.add(bark, canopy, leaves);
   }
 }
 
@@ -235,21 +296,17 @@ function buildBranches(tree: Tree): THREE.BufferGeometry {
   return g;
 }
 
-/** De cada punta sale una panícula: un racimo piramidal de corolas que miran hacia afuera. */
-function buildCanopy(tree: Tree, art: Art, sunDir: THREE.Vector3): THREE.InstancedBufferGeometry {
-  const c = art.tree;
-  const rng = new Rng(tree.count);
-  // Florecen las puntas y también las ramitas finas que llevan a ellas.
+/** Florecen las puntas y también las ramitas finas que llevan a ellas. */
+function anchorsOf(tree: Tree, art: Art): number[] {
   const anchors: number[] = [];
-  for (let i = 1; i < tree.count; i++) if (tree.radius[i] <= c.floweringRadius && tree.pos[i * 3 + 1] > 2.6) anchors.push(i);
-  const per = Math.max(15, Math.min(70, Math.round(c.flowers / anchors.length)));
-  const n = per * anchors.length;
-  const aPos = new Float32Array(n * 3), aQuat = new Float32Array(n * 4);
-  const aMisc = new Float32Array(n * 4), aAnchor = new Float32Array(n * 3);
-  const axis = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  const dir = new THREE.Vector3(), q = new THREE.Quaternion(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  for (let i = 1; i < tree.count; i++) {
+    if (tree.radius[i] <= art.tree.floweringRadius && tree.pos[i * 3 + 1] > 2.6) anchors.push(i);
+  }
+  return anchors;
+}
 
-  // Cuánto sol llega a cada racimo: lo tapan los racimos que tiene entre él y el sol.
+/** Cuánto sol llega a cada racimo: lo tapan los racimos que tiene entre él y el sol. */
+function shadeOf(tree: Tree, anchors: number[], sunDir: THREE.Vector3): Float32Array {
   const shade = new Float32Array(anchors.length);
   for (let i = 0; i < anchors.length; i++) {
     const a = anchors[i] * 3;
@@ -266,6 +323,83 @@ function buildCanopy(tree: Tree, art: Art, sunDir: THREE.Vector3): THREE.Instanc
     }
     shade[i] = Math.exp(-0.55 * blockers);
   }
+  return shade;
+}
+
+/**
+ * Hojas: el jacarandá florece casi pelado, pero no del todo. Unas pocas hojas
+ * plumosas, de un verde nuevo, asoman entre los racimos. Cada una es un raquis
+ * con sus pinas a los costados, como un helecho.
+ */
+function buildLeaves(tree: Tree, art: Art, sunDir: THREE.Vector3): THREE.InstancedBufferGeometry {
+  const c = art.tree;
+  const rng = new Rng(tree.count + 17);
+  const anchors = anchorsOf(tree, art);
+  const shade = shadeOf(tree, anchors, sunDir);
+
+  // Una hoja, de largo 1 a lo largo de +Y, apenas arqueada.
+  const positions: number[] = [], normals: number[] = [];
+  const pairs = 10;
+  for (let i = 0; i < pairs; i++) {
+    const f = (i + 0.6) / pairs;
+    const len = 0.3 * Math.sin(Math.PI * (0.15 + 0.8 * f));
+    // Pinas anchas, que se tocan: de lejos una hoja es una mancha, no un peine de líneas finas.
+    const half = 0.5 / pairs;
+    const sag = -0.18 * f * f;
+    for (const sideSign of [-1, 1]) {
+      // Cada pina sale hacia el costado y hacia la punta, y cae un poco.
+      const tx = sideSign * len, ty = f + len * 0.45, tz = sag - len * 0.25;
+      positions.push(0, f - half, sag, 0, f + half, sag, tx, ty, tz);
+      const nx = sideSign * 0.25;
+      normals.push(nx, 0.1, 1, nx, 0.1, 1, nx, 0.1, 1);
+    }
+  }
+
+  const aPos: number[] = [], aQuat: number[] = [], aMisc: number[] = [], aAnchor: number[] = [];
+  const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
+  const q = new THREE.Quaternion(), roll = new THREE.Quaternion();
+  anchors.forEach((tip, index) => {
+    if (rng.next() > c.leafy) return;
+    const tx = tree.pos[tip * 3], ty = tree.pos[tip * 3 + 1], tz = tree.pos[tip * 3 + 2];
+    const count = 1 + Math.floor(rng.next() * 3);
+    for (let j = 0; j < count; j++) {
+      // Sale de la ramita hacia afuera y se vence por su peso.
+      dir.fromArray(tree.tangent, tip * 3).multiplyScalar(0.6);
+      dir.x += rng.gauss() * 0.7; dir.y += rng.gauss() * 0.35 - 0.15; dir.z += rng.gauss() * 0.7;
+      dir.normalize();
+      roll.setFromAxisAngle(up, rng.next() * Math.PI * 2);
+      q.setFromUnitVectors(up, dir).multiply(roll);
+      aPos.push(tx, ty, tz);
+      aQuat.push(q.x, q.y, q.z, q.w);
+      aMisc.push(c.leafLength * rng.range(0.65, 1.25), rng.next(), tree.flex[tip], 0.3 + 0.7 * shade[index]);
+      aAnchor.push(tx, ty, tz);
+    }
+  });
+
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  g.setAttribute('aPos', new THREE.InstancedBufferAttribute(new Float32Array(aPos), 3));
+  g.setAttribute('aQuat', new THREE.InstancedBufferAttribute(new Float32Array(aQuat), 4));
+  g.setAttribute('aMisc', new THREE.InstancedBufferAttribute(new Float32Array(aMisc), 4));
+  g.setAttribute('aAnchor', new THREE.InstancedBufferAttribute(new Float32Array(aAnchor), 3));
+  g.instanceCount = aPos.length / 3;
+  return g;
+}
+
+/** De cada punta sale una panícula: un racimo piramidal de corolas que miran hacia afuera. */
+function buildCanopy(tree: Tree, art: Art, sunDir: THREE.Vector3): THREE.InstancedBufferGeometry {
+  const c = art.tree;
+  const rng = new Rng(tree.count);
+  const anchors = anchorsOf(tree, art);
+  const per = Math.max(15, Math.min(70, Math.round(c.flowers / anchors.length)));
+  const n = per * anchors.length;
+  const aPos = new Float32Array(n * 3), aQuat = new Float32Array(n * 4);
+  const aMisc = new Float32Array(n * 4), aAnchor = new Float32Array(n * 3);
+  const axis = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const dir = new THREE.Vector3(), q = new THREE.Quaternion(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+
+  const shade = shadeOf(tree, anchors, sunDir);
 
   let k = 0;
   let anchorIndex = -1;
