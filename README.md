@@ -53,3 +53,9 @@ Los cantos de pájaros son grabaciones de Wikimedia Commons:
 - Benteveo (*Pitangus sulphuratus*): Eurico Zimbres, [CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/).
 
 Los enlaces a los originales y los cambios que se les hicieron están en [public/audio/CREDITS.md](public/audio/CREDITS.md).
+
+## Licencia
+
+El código es de uso libre bajo la licencia [MIT](LICENSE).
+
+No entran en esa licencia las grabaciones de pájaros, que conservan las suyas (ver arriba), ni la captura de Google Street View en `references/`, que es de Google y está solo como referencia.

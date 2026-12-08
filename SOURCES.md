@@ -6,7 +6,7 @@ búsqueda, y eso está marcado.
 
 ## Referencia visual
 
-- Foto propia del lugar, noviembre de 2021: `references/origin-november-2021.png`.
+- Captura de Google Street View del lugar, noviembre de 2021: `references/origin-november-2021.png`. Imagen © Google.
 - [Google Street View, noviembre de 2021](https://www.google.com/maps/@-34.5553701,-58.4323944,9a,75y,254.34h,85.94t/data=!3m8!1e1!3m6!1se3yStKiBr2j3kUXthPecmQ!2e0!5s20211101T000000!7i16384!8i8192), enlazada desde `VISION.md`.
 - Foto de un jacarandá en noviembre y capturas de pantalla pasadas en la
   conversación (no están en el repositorio). De ahí salió quitar el follaje
