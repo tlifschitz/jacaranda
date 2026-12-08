@@ -7,8 +7,10 @@ import type { Art } from '../art/direction';
  * una sombra que cae desde varios metros de altura.
  */
 export const sunlightGlsl = /* glsl */ `
-uniform sampler2D uShadowMap;
+uniform highp sampler2DShadow uShadowMap;
 uniform mat4 uShadowMatrix;
+// Cada muestra ya viene interpolada por la placa: la luz cambia de a poco al
+// moverse la sombra, sin saltos.
 float sunlight(vec3 world, float radius, float spin) {
   vec4 s = uShadowMatrix * vec4(world, 1.0);
   vec3 c = s.xyz * 0.5 + 0.5;
@@ -17,22 +19,18 @@ float sunlight(vec3 world, float radius, float spin) {
   mat2 rot = mat2(cs, sn, -sn, cs);
   float z = c.z - 0.003;
   float lit = 0.0;
-  #define SUN_TAP(x, y) lit += step(z, texture2D(uShadowMap, c.xy + rot * vec2(x, y) * radius).r);
+  #define SUN_TAP(x, y) lit += texture(uShadowMap, vec3(c.xy + rot * vec2(x, y) * radius, z));
   SUN_TAP(-0.326, -0.406) SUN_TAP(-0.840, -0.074) SUN_TAP(-0.696, 0.457) SUN_TAP(-0.203, 0.621)
   SUN_TAP(0.962, -0.195) SUN_TAP(0.473, -0.480) SUN_TAP(0.519, 0.767) SUN_TAP(0.185, -0.893)
   return lit * 0.125;
 }
-/** Versión liviana para las flores sueltas: pocas muestras, pero graduales. */
+/**
+ * Para las flores sueltas: las mismas ocho muestras y el mismo radio que usa
+ * el suelo, así una flor se oscurece junto con el pasto que tiene debajo y no
+ * por su cuenta.
+ */
 float sunlightQuick(vec3 world) {
-  vec4 s = uShadowMatrix * vec4(world, 1.0);
-  vec3 c = s.xyz * 0.5 + 0.5;
-  if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
-  float z = c.z - 0.003;
-  float r = 0.004;
-  return 0.25 * (step(z, texture2D(uShadowMap, c.xy + vec2(r, 0.4 * r)).r) +
-                 step(z, texture2D(uShadowMap, c.xy + vec2(-0.4 * r, r)).r) +
-                 step(z, texture2D(uShadowMap, c.xy + vec2(-r, -0.4 * r)).r) +
-                 step(z, texture2D(uShadowMap, c.xy + vec2(0.4 * r, -r)).r));
+  return sunlight(world, 0.0065, 0.0);
 }`;
 
 export const depthFragment = /* glsl */ `void main() { gl_FragColor = vec4(1.0); }`;
@@ -49,6 +47,8 @@ export class Sun {
   private camera: THREE.OrthographicCamera;
   private casters = new THREE.Scene();
   private frame = 0;
+  /** Cada cuántos cuadros se vuelve a dibujar la sombra. */
+  every = 1;
 
   constructor(art: Art) {
     const s = art.sun;
@@ -61,8 +61,9 @@ export class Sun {
     const size = 2048;
     this.target = new THREE.WebGLRenderTarget(size, size);
     this.target.depthTexture = new THREE.DepthTexture(size, size);
-    this.target.depthTexture.minFilter = THREE.NearestFilter;
-    this.target.depthTexture.magFilter = THREE.NearestFilter;
+    this.target.depthTexture.minFilter = THREE.LinearFilter;
+    this.target.depthTexture.magFilter = THREE.LinearFilter;
+    this.target.depthTexture.compareFunction = THREE.LessEqualCompare;
 
     const center = new THREE.Vector3(0, 3.5, 0);
     const half = 7.5;
@@ -92,8 +93,7 @@ export class Sun {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    // Las ramas se mecen despacio: alcanza con actualizar la sombra cuadro por medio.
-    if (this.frame++ % 2) return;
+    if (this.frame++ % this.every) return;
     renderer.setRenderTarget(this.target);
     renderer.clear();
     renderer.render(this.casters, this.camera);

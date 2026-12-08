@@ -5,9 +5,6 @@
 - **Que el aplastado se vea.** Las flores viejas ya quedan pegadas al piso y
   el viento no las mueve, pero al marchitarse solo se encogen: no quedan
   chatas contra el suelo.
-- **Titileo en el borde de la sombra.** Las flores del suelo que quedan justo
-  en el borde de la sombra del árbol titilan cuando la sombra se mece.
-
 - **Borde de la alfombra demasiado definido.** El colchón de flores termina
   casi en una línea alrededor del árbol. Debería difuminarse: cada vez menos
   flores, más raleadas, a medida que se aleja del tronco. La causa es que el

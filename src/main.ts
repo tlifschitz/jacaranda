@@ -7,9 +7,12 @@ import { World, defaultWorld } from './sim/world';
 const requested = Number(new URLSearchParams(location.search).get('seed'));
 const seed = Number.isFinite(requested) && requested > 0 ? requested : (Math.random() * 2 ** 31) | 0;
 // El árbol es siempre el mismo; lo que cambia en cada visita es lo que le pasa.
+const loadStart = performance.now();
 const tree = growTree();
 const world = new World({ ...defaultWorld, seed }, tree);
 const stage = new Stage(document.getElementById('scene') as HTMLCanvasElement, world, tree, art);
+
+const loadMs = performance.now() - loadStart;
 
 let last = performance.now();
 function frame(now: number): void {
@@ -22,4 +25,7 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // Solo para ajustar a mano desde la consola durante el desarrollo.
-if (import.meta.env.DEV) Object.assign(window, { world, art, seed, stage });
+if (import.meta.env.DEV) {
+  Object.assign(window, { world, art, seed, stage, loadMs });
+  void import('./dev/bench').then((m) => m.installBench(world, stage));
+}
