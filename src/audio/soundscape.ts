@@ -17,8 +17,8 @@ export type Voice = 'buildings' | 'doorways' | 'wires' | 'leaves';
  *  - buildings: ruido en banda ancha alrededor de 800 Hz, el fondo;
  *  - doorways: dos resonancias angostas (200 y 400 Hz) que solo suenan en una
  *    franja de velocidades, como una abertura que zumba con cierto viento;
- *  - wires: dos silbidos muy angostos cuya altura sube con el viento
- *    (600 a 1000 Hz y 1000 a 2000 Hz);
+ *  - wires: en el libro, dos silbidos agudos de cable; acá, varias bandas más
+ *    graves y anchas cuya altura sube con el viento: las ramitas del árbol;
  *  - leaves: ruido ralo, hecho de los picos que pasan un umbral que baja
  *    cuando sopla, entre 200 y 4000 Hz.
  * Las constantes son las del programa. Lo único distinto es la señal de
@@ -166,11 +166,13 @@ export class Soundscape {
       this.v = { buildings: { level: amount.gain, zero: minus.gain }, wires: [], doorways: [], leaves: null!, mix };
     }
 
-    // wires: silbidos muy angostos cuya altura sigue al viento.
-    for (const position of [0.64, 0.28]) {
-      const tone = bandpass(1000, 60);
+    // wires: en el libro son dos silbidos agudos y afinados, de cable. Un árbol
+    // son muchas ramitas de grosores distintos: varias bandas más graves y
+    // anchas, cada una con su altura y su retraso, que se funden en un soplo.
+    for (const twig of s.twigs) {
+      const tone = bandpass(twig.low, s.twigQ);
       const amount = level();
-      white.connect(tone).connect(amount).connect(panned(position, mix.wires));
+      white.connect(tone).connect(amount).connect(panned(twig.pan, mix.wires));
       this.v.wires.push({ tone: tone.frequency, level: amount.gain });
     }
 
@@ -250,11 +252,12 @@ export class Soundscape {
     v.buildings.level.setTargetAtTime(w0 + 0.2, now, quick);
     v.buildings.zero.setTargetAtTime(-Math.min(0.99, (w0 + 0.2) * 0.6), now, quick);
 
-    const w9 = speed(0.9), w5 = speed(0.5);
-    v.wires[0].tone.setTargetAtTime(1000 + 1000 * w9, now, quick);
-    v.wires[0].level.setTargetAtTime(w9 * w9 * 2, now, quick);
-    v.wires[1].tone.setTargetAtTime(600 + 400 * w5, now, quick);
-    v.wires[1].level.setTargetAtTime((w5 + 0.12) * (w5 + 0.12) * 1.2, now, quick);
+    // La altura sube con el viento y el nivel con su cuadrado, como en el libro.
+    s.twigs.forEach((twig, i) => {
+      const w = speed(twig.delay);
+      v.wires[i].tone.setTargetAtTime(twig.low + (twig.high - twig.low) * w, now, quick);
+      v.wires[i].level.setTargetAtTime((w + twig.onset) * (w + twig.onset) * s.twigLevel, now, quick);
+    });
 
     // Cada abertura responde a una franja de velocidades; fuera de ella calla.
     const window = (w: number, lo: number, hi: number) =>

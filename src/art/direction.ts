@@ -91,7 +91,23 @@ export const art = {
      * parque no tiene edificios ni aberturas, así que es lo primero a bajar.
      */
     // buildings va bajo: el capítulo pide mezclar esa voz "quietly" en la escena.
-    voices: { buildings: 0.25, doorways: 1, wires: 1, leaves: 0 },
+    voices: { buildings: 0.25, doorways: 0, wires: 1, leaves: 0 },
+    /**
+     * Las ramitas: bandas de soplo. Cada una va de low a high (Hz) con el
+     * viento, lo oye con delay (s) de retraso, está en pan (0 izquierda, 1
+     * derecha) y aparece antes cuanto mayor es onset.
+     */
+    twigs: [
+      { low: 240, high: 420, delay: 0.1, pan: 0.3, onset: 0.12 },
+      { low: 300, high: 540, delay: 0.5, pan: 0.62, onset: 0.06 },
+      { low: 360, high: 610, delay: 0.9, pan: 0.42, onset: 0 },
+      { low: 420, high: 700, delay: 1.4, pan: 0.74, onset: 0.04 },
+      { low: 270, high: 480, delay: 2.0, pan: 0.2, onset: 0.08 },
+    ],
+    /** Qué tan angosta es cada banda: 60 es un silbido afinado (el cable del libro), 4 es un soplo. */
+    twigQ: 5,
+    /** Nivel de cada banda. */
+    twigLevel: 0.3,
     /** Pájaros lejanos: cada cuánto canta alguno (mínimo y máximo) y qué tan fuerte. */
     birds: { every: [6, 24] as const, gain: 0.05 },
     /** Un perro, muy de tanto en tanto. */
