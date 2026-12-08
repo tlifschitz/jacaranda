@@ -11,6 +11,10 @@ const seed = Number.isFinite(requested) && requested > 0 ? requested : (Math.ran
 const loadStart = performance.now();
 const tree = growTree();
 const world = new World({ ...defaultWorld, seed }, tree);
+// ?fill=N prueba otra cantidad de racimos de relleno por ramita (0 a 8).
+const fill = Number(query.get('fill'));
+if (query.has('fill') && Number.isFinite(fill)) art.tree.fill.panicles = Math.min(8, Math.max(0, Math.round(fill)));
+
 // Variantes en exploración: ?view=bench sienta al visitante en el banco; ?shadow=1 le da sombra propia.
 const stage = new Stage(document.getElementById('scene') as HTMLCanvasElement, world, tree, art, {
   seated: query.get('view') === 'bench',
