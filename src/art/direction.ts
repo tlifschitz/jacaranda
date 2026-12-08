@@ -52,6 +52,16 @@ export const art = {
   tree: {
     /** Corteza gris parda, casi a contraluz. */
     bark: 0x6e6055,
+    /**
+     * Relleno de la copa: alrededor de cada racimo, más corolas iguales a las
+     * otras pero fijas. No se simulan ni caen; dan la masa violeta que de
+     * lejos tiene un jacarandá en flor.
+     */
+    fill: {
+      perPanicle: 30,
+      /** Hasta dónde se abren alrededor del racimo, m. */
+      spread: 0.26,
+    },
     /** Verde nuevo, algo amarillo: hojas recién salidas. */
     leaf: 0x66803a,
     /** Fracción de ramitas que ya tienen hojas. Ninguna: en noviembre el árbol florece pelado, todo violeta. */
