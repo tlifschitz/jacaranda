@@ -90,7 +90,8 @@ export const art = {
      * Cuánto entra cada voz del viento. En 1 están como en el libro; el
      * parque no tiene edificios ni aberturas, así que es lo primero a bajar.
      */
-    voices: { buildings: 1, doorways: 1, wires: 1, leaves: 1 },
+    // buildings va bajo: el capítulo pide mezclar esa voz "quietly" en la escena.
+    voices: { buildings: 0.25, doorways: 1, wires: 1, leaves: 1 },
     /** Pájaros lejanos: cada cuánto canta alguno (mínimo y máximo) y qué tan fuerte. */
     birds: { every: [6, 24] as const, gain: 0.05 },
     /** Un perro, muy de tanto en tanto. */
