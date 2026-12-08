@@ -108,8 +108,20 @@ export const art = {
     twigQ: 5,
     /** Nivel de cada banda. */
     twigLevel: 0.3,
-    /** Pájaros lejanos: cada cuánto canta alguno (mínimo y máximo) y qué tan fuerte. */
-    birds: { every: [6, 24] as const, gain: 0.05 },
+    /**
+     * Pájaros: cada cuánto canta alguno (mínimo y máximo, s) y qué tan fuerte.
+     * Cada especie es una grabación; phrases son los fragmentos que se usan
+     * (inicio y duración, s) y gain empareja el nivel entre grabaciones.
+     */
+    birds: {
+      every: [6, 24] as const,
+      gain: 0.9,
+      species: [
+        { file: 'audio/zorzal.mp3', gain: 2.2, phrases: [[2, 6], [11, 7], [20, 6], [29, 7]] },
+        { file: 'audio/hornero.mp3', gain: 1, phrases: [[0, 4.6], [5.6, 7.6], [42.8, 4.8], [49, 5.6]] },
+        { file: 'audio/benteveo.mp3', gain: 1.6, phrases: [[0, 1.5], [2.9, 1.4], [6.1, 1.6], [0, 7.9]] },
+      ],
+    },
     /** Un perro, muy de tanto en tanto. */
     dog: { every: [110, 320] as const, gain: 0.06 },
   },

@@ -6,7 +6,7 @@ import { windAt } from '../sim/wind';
 export type Voice = 'buildings' | 'doorways' | 'wires' | 'leaves';
 
 /**
- * El sonido del lugar. Nada está grabado: todo se genera acá.
+ * El sonido del lugar. Salvo los pájaros, nada está grabado: se genera acá.
  *
  * El viento sigue la escena completa del capítulo de viento de "Designing
  * Sound" de Andy Farnell (programa wind4.pd, publicado por MIT Press junto al
@@ -25,7 +25,9 @@ export type Voice = 'buildings' | 'doorways' | 'wires' | 'leaves';
  * velocidad: el libro genera la suya; acá es el viento de la escena, para que
  * lo que se oye coincida con lo que se ve.
  *
- * Encima, muy de tanto en tanto, lo vivo: pájaros, un perro lejos.
+ * Encima, muy de tanto en tanto, lo vivo: pájaros (grabaciones reales de
+ * tres especies comunes en Buenos Aires; ver public/audio/CREDITS.md) y un
+ * perro lejos, sintetizado.
  *
  * Un navegador no deja sonar nada hasta que la persona hace un gesto. Se
  * intenta arrancar con el primer movimiento; si el navegador pide más, arranca
@@ -46,6 +48,7 @@ export class Soundscape {
   private noise!: AudioBuffer;
   private muted = false;
   private leafWind = 0.3;
+  private songs = new Map<string, AudioBuffer>();
   private solo: Voice | undefined;
   private out = [0, 0, 0];
   private timers: number[] = [];
@@ -227,6 +230,7 @@ export class Soundscape {
     echo.connect(wet).connect(this.master);
 
     this.only(this.solo);
+    void this.loadBirds();
     this.later(s.birds.every[0] * 0.5, () => this.bird());
     this.later(s.dog.every[0] * 0.5, () => this.dog());
   }
@@ -295,62 +299,47 @@ export class Soundscape {
     return a + Math.random() * (b - a);
   }
 
-  /** Una nota: un tono puro que sube o baja, con ataque y caída suaves. */
-  private note(at: number, from: number, to: number, length: number, gain: number, out: AudioNode): void {
+  /** Baja y decodifica las grabaciones de pájaros. Si alguna falla, ese pájaro no canta. */
+  private async loadBirds(): Promise<void> {
     const ctx = this.ctx!;
-    const osc = ctx.createOscillator();
-    osc.frequency.setValueAtTime(from, at);
-    osc.frequency.exponentialRampToValueAtTime(to, at + length);
-    const env = ctx.createGain();
-    env.gain.setValueAtTime(0, at);
-    env.gain.linearRampToValueAtTime(gain, at + Math.min(0.015, length * 0.3));
-    env.gain.exponentialRampToValueAtTime(0.0001, at + length);
-    osc.connect(env).connect(out);
-    osc.start(at);
-    osc.stop(at + length + 0.02);
+    await Promise.all(
+      this.art.sound.birds.species.map(async (species) => {
+        try {
+          const data = await (await fetch(import.meta.env.BASE_URL + species.file)).arrayBuffer();
+          this.songs.set(species.file, await ctx.decodeAudioData(data));
+        } catch {
+          // Sin la grabación no hay canto; el resto sigue.
+        }
+      }),
+    );
   }
 
-  /** Un pájaro, lejos: silbido de dos o tres notas, un trino o unos gorjeos. */
+  /** Un pájaro, lejos: un fragmento de la grabación de alguna de las especies. */
   private bird(): void {
     const s = this.art.sound.birds;
     const ctx = this.ctx!;
     this.later(this.between(s.every), () => this.bird());
     if (ctx.state !== 'running') return;
+    const ready = s.species.filter((species) => this.songs.has(species.file));
+    if (!ready.length) return;
+    const species = ready[Math.floor(Math.random() * ready.length)];
+    const [start, length] = species.phrases[Math.floor(Math.random() * species.phrases.length)];
 
+    const source = ctx.createBufferSource();
+    source.buffer = this.songs.get(species.file)!;
+    const env = ctx.createGain();
     const pan = ctx.createStereoPanner();
     pan.pan.value = Math.random() * 1.6 - 0.8;
-    pan.connect(this.far);
-    const loud = s.gain * (0.35 + 0.65 * Math.random());
-    const kind = Math.floor(Math.random() * 3);
-    const base = 2300 + Math.random() * 1900;
-    let at = ctx.currentTime + 0.05;
-    const phrases = 1 + Math.floor(Math.random() * 3);
-    for (let p = 0; p < phrases; p++) {
-      if (kind === 0) {
-        const notes = 2 + Math.floor(Math.random() * 2);
-        for (let i = 0; i < notes; i++) {
-          const f = base * (1 - 0.12 * i);
-          const len = 0.13 + Math.random() * 0.1;
-          this.note(at, f, f * 0.93, len, loud, pan);
-          at += len + 0.07;
-        }
-      } else if (kind === 1) {
-        const pips = 6 + Math.floor(Math.random() * 7);
-        for (let i = 0; i < pips; i++) {
-          const f = base * 1.35 * (1 + 0.015 * i);
-          this.note(at, f, f * 1.06, 0.04, loud * 0.8, pan);
-          at += 0.07;
-        }
-      } else {
-        const sweeps = 3 + Math.floor(Math.random() * 3);
-        for (let i = 0; i < sweeps; i++) {
-          this.note(at, base * 0.9, base * 1.4, 0.075, loud, pan);
-          at += 0.13 + Math.random() * 0.04;
-        }
-      }
-      at += 0.6 + Math.random() * 0.9;
-    }
-    window.setTimeout(() => pan.disconnect(), (at - ctx.currentTime + 2) * 1000);
+    source.connect(env).connect(pan).connect(this.far);
+    const loud = s.gain * species.gain * (0.4 + 0.6 * Math.random());
+    const at = ctx.currentTime + 0.05;
+    const fade = 0.25;
+    env.gain.setValueAtTime(0, at);
+    env.gain.linearRampToValueAtTime(loud, at + fade);
+    env.gain.setValueAtTime(loud, at + length - fade);
+    env.gain.linearRampToValueAtTime(0, at + length);
+    source.start(at, start, length);
+    source.onended = () => pan.disconnect();
   }
 
   /** Un perro que ladra dos o tres veces, del otro lado del parque. */
