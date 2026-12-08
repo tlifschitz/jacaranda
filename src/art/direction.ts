@@ -54,8 +54,8 @@ export const art = {
     bark: 0x6e6055,
     /** Verde nuevo, algo amarillo: hojas recién salidas. */
     leaf: 0x66803a,
-    /** Fracción de ramitas que ya tienen hojas. Pocas: el árbol florece casi pelado. */
-    leafy: 0.4,
+    /** Fracción de ramitas que ya tienen hojas. Ninguna: en noviembre el árbol florece pelado, todo violeta. */
+    leafy: 0,
     leafLength: 0.3,
   },
 

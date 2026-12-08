@@ -222,7 +222,8 @@ export class TreeLayer {
     leaves.frustumCulled = false;
     leaves.name = 'leaves';
 
-    this.object.add(bark, flowerMesh, leaves);
+    this.object.add(bark, flowerMesh);
+    if (art.tree.leafy > 0) this.object.add(leaves);
   }
 
   /** Vuelve a leer qué flores quedan en la copa, solo si cayó alguna. */
