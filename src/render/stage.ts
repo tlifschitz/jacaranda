@@ -18,8 +18,9 @@ void main() {
 
 /**
  * Cielo y lejanía, pintados: el resto del parque no se modela, se sugiere.
- * Dos franjas de arboleda con algún jacarandá entre los verdes y, detrás,
- * unos pocos edificios lavados por el aire.
+ * Tres hileras de árboles a distintas distancias, cada árbol con su copa, su
+ * altura y su lado al sol; alguno es un jacarandá. Detrás, unos pocos
+ * edificios lavados por el aire.
  */
 const skyFragment = /* glsl */ `
 uniform vec3 uTop;
@@ -37,7 +38,46 @@ float noise(float p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(hash(i), hash(i + 1.0), f);
 }
-float fbm(float p) { return 0.55 * noise(p) + 0.3 * noise(p * 2.3 + 5.0) + 0.15 * noise(p * 5.9 + 11.0); }
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise2(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
+}
+
+/**
+ * Una hilera de árboles. n: cuántos entran por radián; base y height: hasta
+ * dónde llegan las copas; gaps: qué fracción de lugares queda vacía.
+ * Devuelve (cobertura, luz, violeta).
+ */
+vec3 treeRow(float az, float el, float n, float base, float height, float seed, float gaps) {
+  float cell = floor(az * n);
+  float cover = 0.0, light = 0.5, violet = 0.0;
+  for (int k = -1; k <= 1; k++) {
+    float c = cell + float(k);
+    float r1 = hash(c + seed), r2 = hash(c * 1.7 + seed + 3.1), r3 = hash(c * 2.3 + seed + 9.0);
+    float cx = (c + 0.5 + (r1 - 0.5) * 0.9) / n;
+    float top = base + height * (0.4 + 0.6 * r2);
+    // Copas más anchas que altas, y no todos los lugares tienen árbol.
+    float rx = (0.75 + 0.7 * r3) / n;
+    float ry = min(top * 0.45, rx * 0.85);
+    if (hash(c * 5.3 + seed + 1.0) < gaps) continue;
+    vec2 d = vec2((az - cx) / rx, (el - (top - ry)) / ry);
+    // Copa: una elipse de borde irregular, hecha de manchones de hojas.
+    float inside = 1.0 - dot(d, d) + 0.5 * (noise2(vec2(az * n * 6.0 + seed, el * n * 6.0)) - 0.5);
+    if (inside > cover) {
+      cover = inside;
+      // El sol viene de la izquierda y de arriba.
+      light = clamp(0.5 + 0.35 * (d.y - d.x), 0.0, 1.0);
+      violet = step(0.84, hash(c * 3.1 + seed + 5.0));
+    }
+  }
+  // Debajo de las copas, la masa continua de troncos y sombra.
+  float under = smoothstep(base * 0.75, base * 0.55, el + 0.006 * noise(az * n * 2.0 + seed));
+  if (under > 0.0 && cover <= 0.0) light = 0.15;
+  return vec3(max(smoothstep(0.0, 0.12, cover), under), light, violet);
+}
+
 void main() {
   vec3 dir = normalize(vWorld - cameraPosition);
   float el = asin(clamp(dir.y, -1.0, 1.0));
@@ -47,30 +87,26 @@ void main() {
   float toSun = max(dot(dir, uSunDir), 0.0);
   c += uGlow * (0.22 * pow(toSun, 6.0) + 0.1 * pow(toSun, 2.0));
 
-  // Ciudad: unos pocos bloques, solo en parte del horizonte.
-  float cell = floor(az * 55.0);
-  float there = step(0.55, noise(az * 2.1 + 3.0)) * step(0.45, hash(cell));
-  float tower = there * (0.012 + 0.04 * hash(cell + 17.0));
-  c = mix(c, mix(uCity, uHorizon, 0.45), step(el, tower) * 0.85);
+  if (el < 0.13) {
+    // Ciudad: unos pocos bloques, solo en parte del horizonte.
+    float cell = floor(az * 55.0);
+    float there = step(0.55, noise(az * 2.1 + 3.0)) * step(0.45, hash(cell));
+    float tower = there * (0.03 + 0.05 * hash(cell + 17.0));
+    c = mix(c, mix(uCity, uHorizon, 0.45), step(el, tower) * 0.85);
 
-  // Arboleda lejana, azulada por la distancia.
-  float far = 0.03 + 0.03 * fbm(az * 19.0) + 0.012 * sqrt(abs(sin(az * 83.0)));
-  c = mix(c, uTreesFar, smoothstep(far, far - 0.006, el));
-
-  // Arboleda cercana: copas redondeadas, alguna violeta.
-  // Cada copa es un bulto redondeado; la altura del conjunto varía despacio.
-  float bumps = sqrt(abs(sin(az * 37.0 + 3.0 * noise(az * 9.0)))) * (0.5 + 0.5 * noise(az * 29.0 + 2.0));
-  float near = 0.035 + 0.05 * fbm(az * 8.0 + 40.0) + 0.028 * bumps;
-  vec3 green = uTrees * (0.75 + 0.5 * noise(az * 23.0 + el * 60.0));
-  // Las copas reciben el sol desde arriba.
-  green = mix(green, green * 1.5 + uGlow * 0.06, smoothstep(near * 0.45, near, el));
-  // Alguna copa entera es un jacarandá.
-  float crown = floor((az * 37.0 + 3.0 * noise(az * 9.0)) / 3.14159);
-  float violet = step(0.8, hash(crown)) * smoothstep(near * 0.35, near * 0.8, el);
-  green = mix(green, uJacaranda, violet * 0.8);
-  // Aire entre nosotros y la arboleda.
-  green = mix(green, uHorizon, 0.28);
-  c = mix(c, green, smoothstep(near, near - 0.005, el));
+    // De lejos a cerca: cada hilera tapa a la anterior y tiene menos aire por delante.
+    for (int layer = 0; layer < 3; layer++) {
+      float f = float(layer) / 2.0;
+      vec3 t = treeRow(az, el, mix(80.0, 26.0, f), mix(0.018, 0.026, f), mix(0.03, 0.075, f), 13.0 + 31.0 * float(layer), 0.45 * f);
+      vec3 leaf = mix(uTrees, uJacaranda, t.z * step(0.5, f + 0.01) * 0.7);
+      // Lado al sol claro, lado opuesto en sombra.
+      leaf *= 0.45 + 1.1 * t.y;
+      leaf *= 0.85 + 0.3 * noise2(vec2(az * 400.0, el * 400.0) * mix(1.0, 0.4, f));
+      // Cuanto más lejos, más aire: más claro y más azul.
+      leaf = mix(uTreesFar, leaf, mix(0.15, 0.62, f));
+      c = mix(c, leaf, t.x);
+    }
+  }
 
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
@@ -81,6 +117,8 @@ uniform vec3 uGrass;
 uniform vec3 uGrassLight;
 uniform vec3 uDirt;
 uniform vec3 uFar;
+uniform vec3 uPath;
+uniform vec3 uLake;
 uniform vec3 uSunDir;
 uniform vec3 uSun;
 uniform vec3 uSky;
@@ -99,6 +137,11 @@ float roughness(vec2 p) {
   float c = sin(5.1 * p.x + 4.3 * p.y);
   return clamp(0.5 + 0.5 * (0.5 * a + 0.3 * b + 0.2 * c) * 1.4, 0.0, 1.0);
 }
+// Misma expresión que pathAt en sim/ground.ts.
+float path(vec2 p) {
+  float center = -8.5 + 1.8 * sin(0.11 * p.x + 0.6) + 0.03 * p.x;
+  return clamp((1.25 - abs(p.y - center)) / 0.3, 0.0, 1.0);
+}
 void main() {
   vec2 p = vWorld.xz;
   float d = length(p - cameraPosition.xz);
@@ -111,10 +154,17 @@ void main() {
   grass *= 0.85 + 0.3 * noise(vec2(p.x * 60.0, p.y * 14.0)) * detail;
   vec3 dirt = uDirt * (0.88 + 0.24 * fine);
   vec3 c = mix(dirt, grass, cover);
+  // Sendero: polvo de ladrillo, con el borde comido por el pasto.
+  float onPath = smoothstep(0.25, 0.75, path(p) + (fine - 0.5) * 0.5 * detail);
+  c = mix(c, uPath * (0.9 + 0.2 * fine), onPath);
   // Sol moteado por la copa; el cielo llena las sombras.
   float sun = sunlight(vWorld, 0.0065, hash(p * 91.0) * 6.28);
   c *= uSun * uSunDir.y * sun + uSky;
   c = mix(c, uFar, smoothstep(12.0, 90.0, d));
+  // El lago, a lo lejos y a la izquierda: una franja que refleja el cielo.
+  vec2 l = (p - vec2(-50.0, -95.0)) / vec2(85.0, 32.0);
+  float lake = smoothstep(1.0, 0.8, dot(l, l) + 0.15 * noise(p * 0.05));
+  c = mix(c, uLake * (0.96 + 0.08 * noise(vec2(p.x * 0.4, p.y * 3.0))), lake);
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
 }`;
@@ -171,11 +221,14 @@ export class Stage {
           uGrassLight: { value: new THREE.Color(art.ground.grassLight) },
           uDirt: { value: new THREE.Color(art.ground.dirt) },
           uFar: { value: new THREE.Color(art.ground.far) },
+          uPath: { value: new THREE.Color(art.ground.path) },
+          uLake: { value: new THREE.Color(art.ground.lake) },
           ...sun.uniforms,
         },
       }),
     );
-    sky.renderOrder = -1;
+    // El cielo se dibuja al final: lo que queda tapado por el árbol o el suelo no se calcula.
+    sky.renderOrder = 10;
 
     this.flowers = new FlowerLayer(world.flowers, world.carpet, art, sun, this.time);
     const treeLayer = new TreeLayer(tree, art, sun, world.params.wind, this.time);

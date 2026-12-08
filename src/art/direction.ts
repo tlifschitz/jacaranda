@@ -19,13 +19,22 @@ export const art = {
     /** Resplandor cálido alrededor del sol. */
     glow: 0xffe9c4,
     /** Arboleda del parque, cerca y lejos, y la ciudad apenas asomando. */
-    trees: 0x3f5a35,
-    treesFar: 0x7f9a93,
+    trees: 0x3d5a33,
+    treesFar: 0x8aa39c,
     jacaranda: 0x8a78c4,
     city: 0xb9c6cf,
   },
   /** Pasto verde de noviembre con manchones de tierra; a lo lejos se funde con el aire. */
-  ground: { grass: 0x66783f, grassLight: 0x848f50, dirt: 0x8f8162, far: 0xa9b8a4 },
+  ground: {
+    grass: 0x66783f,
+    grassLight: 0x848f50,
+    dirt: 0x8f8162,
+    far: 0xa9b8a4,
+    /** Sendero de polvo de ladrillo, rosado. */
+    path: 0xb09488,
+    /** El lago, a lo lejos: refleja el cielo. */
+    lake: 0xa9c6de,
+  },
 
   flower: {
     /** Lóbulos: violeta azulado del jacarandá, no magenta. */

@@ -8,7 +8,4 @@
 
 ## Lugar
 
-- **Arboleda del fondo.** Está pintada como una franja de copas redondeadas y
-  se lee más como un cerco que como árboles lejanos. Faltan también el lago y
-  el sendero rosado de la referencia.
 - **Pasto.** Sigue siendo un color pintado sobre un plano, sin briznas.
