@@ -11,6 +11,8 @@
 export interface WindParams {
   /** Dirección media en el plano XZ (radianes). */
   heading: number;
+  /** Cuánto se aparta la dirección de su media con el tiempo (radianes). */
+  veer: number;
   /** Brisa de base, m/s. */
   base: number;
   /** Amplitud de las ráfagas, m/s. */
@@ -21,25 +23,38 @@ export interface WindParams {
 
 export const defaultWind: WindParams = {
   heading: 0.6,
+  veer: 0.55,
   base: 0.25,
-  gust: 1.1,
+  gust: 1.6,
   turbulence: 0.35,
 };
 
+/** Dirección del viento en el instante t: gira despacio, nunca se queda fija. */
+export function headingAt(w: WindParams, t: number): number {
+  return w.heading + w.veer * (0.65 * Math.sin(0.013 * t) + 0.35 * Math.sin(0.031 * t + 2.0));
+}
+
 /**
- * Intensidad de ráfaga en [0, 1]: frentes anchos que viajan en la dirección
- * del viento. El producto de ondas lentas deja pausas largas y picos breves.
+ * Intensidad de ráfaga en [0, 1].
+ *
+ * Dos escalas: una envolvente lenta decide cuándo hay viento (pausas largas,
+ * episodios breves), y dentro de cada episodio viajan frentes de unos 20 m
+ * que cruzan la copa en pocos segundos. Por eso una ráfaga se ve llegar.
  */
 export function gustAt(w: WindParams, x: number, z: number, t: number): number {
-  const dx = Math.cos(w.heading);
-  const dz = Math.sin(w.heading);
+  const h = headingAt(w, t);
+  const dx = Math.cos(h);
+  const dz = Math.sin(h);
   const along = x * dx + z * dz;
   const across = -x * dz + z * dx;
-  const a = Math.sin(0.11 * t - 0.09 * along + 0.04 * across);
-  const b = Math.sin(0.047 * t - 0.05 * along - 0.06 * across + 1.7);
-  const c = Math.sin(0.31 * t - 0.21 * along + 0.9);
-  const g = 0.5 + 0.5 * (0.55 * a + 0.3 * b + 0.15 * c);
-  return g * g * g;
+  const a = Math.sin(0.11 * t - 0.03 * along);
+  const b = Math.sin(0.047 * t - 0.02 * along + 1.7);
+  const c = Math.sin(0.023 * t + 0.6);
+  const e = 0.5 + 0.5 * (0.5 * a + 0.3 * b + 0.2 * c);
+  const front =
+    0.5 + 0.5 * Math.sin(0.9 * t - 0.3 * along + 0.8 * Math.sin(0.12 * across + 0.2 * t));
+  const flutter = 0.5 + 0.5 * Math.sin(2.3 * t - 0.7 * along + 1.1 * across);
+  return e * e * e * (0.45 + 0.4 * front + 0.15 * flutter);
 }
 
 export function windAt(
@@ -50,8 +65,9 @@ export function windAt(
   t: number,
   out: Float32Array | number[],
 ): void {
-  const dx = Math.cos(w.heading);
-  const dz = Math.sin(w.heading);
+  const h = headingAt(w, t);
+  const dx = Math.cos(h);
+  const dz = Math.sin(h);
   const g = gustAt(w, x, z, t);
   // El viento es más débil cerca del suelo.
   const shear = 0.35 + 0.65 * Math.min(1, y / 4);

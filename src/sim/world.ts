@@ -1,6 +1,6 @@
 import { Flowers, FlowerParams, defaultFlowerParams } from './flowers';
 import { Rng } from './rng';
-import { WindParams, defaultWind, gustAt } from './wind';
+import { WindParams, defaultWind, gustAt, windAt } from './wind';
 
 /**
  * El mundo simulado. No conoce el renderer: avanza con paso fijo y expone su
@@ -28,9 +28,9 @@ export const defaultWorld: WorldParams = {
   capacity: 1500,
   dt: 1 / 120,
   canopy: { x: 0, z: 0, radius: 4.2, yMin: 3.2, yMax: 6.5 },
-  dropRate: 0.42,
+  dropRate: 0.5,
   gustBoost: 9,
-  prewarm: 1200,
+  prewarm: 1000,
   wind: defaultWind,
   flower: defaultFlowerParams,
 };
@@ -40,6 +40,7 @@ export class World {
   time = 0;
   private rng: Rng;
   private acc = 0;
+  private push = [0, 0, 0];
 
   constructor(public params: WorldParams = defaultWorld) {
     this.rng = new Rng(params.seed);
@@ -77,7 +78,7 @@ export class World {
     const p = this.params;
     const gust = gustAt(p.wind, p.canopy.x, p.canopy.z, t);
     const mood = 0.5 + 0.5 * Math.sin(0.021 * t + 1.1) * Math.sin(0.0083 * t);
-    return p.dropRate * (0.3 + 1.4 * mood * mood) * (1 + p.gustBoost * gust);
+    return p.dropRate * (0.6 + 1.2 * mood * mood) * (1 + p.gustBoost * gust);
   }
 
   /** Avanza el tiempo real transcurrido, en pasos fijos. */
@@ -110,17 +111,32 @@ export class World {
 
     // A veces se sueltan varias juntas desde el mismo racimo.
     const n = this.rng.next() < 0.12 ? 2 + Math.floor(this.rng.next() * 2) : 1;
-    const a = this.rng.next() * Math.PI * 2;
-    const r = c.radius * Math.sqrt(this.rng.next());
-    const x = c.x + Math.cos(a) * r;
-    const z = c.z + Math.sin(a) * r;
+    // Se sueltan donde el viento sacude más: el frente de una ráfaga deja una
+    // estela de flores a su paso en lugar de soltarlas parejo en toda la copa.
+    let x = 0, z = 0, best = -1;
+    for (let k = 0; k < 4; k++) {
+      const a = this.rng.next() * Math.PI * 2;
+      const r = c.radius * Math.sqrt(this.rng.next());
+      const cx = c.x + Math.cos(a) * r;
+      const cz = c.z + Math.sin(a) * r;
+      const score = (0.08 + gustAt(p.wind, cx, cz, t)) * this.rng.next();
+      if (score > best) {
+        best = score;
+        x = cx;
+        z = cz;
+      }
+    }
     const y = this.rng.range(c.yMin, c.yMax);
+    // La rama que la suelta se estaba moviendo con el viento.
+    windAt(p.wind, x, y, z, t, this.push);
     for (let k = 0; k < n; k++) {
       this.flowers.spawn(
         x + (k ? this.rng.gauss() * 0.06 : 0),
         y + (k ? this.rng.gauss() * 0.06 : 0),
         z + (k ? this.rng.gauss() * 0.06 : 0),
         t,
+        this.push[0] * 0.35,
+        this.push[2] * 0.35,
       );
     }
   }

@@ -123,7 +123,7 @@ export class Flowers {
   }
 
   /** Desprende una flor en (x, y, z). Si no hay lugar, recicla la más vieja del suelo. */
-  spawn(x: number, y: number, z: number, t: number): void {
+  spawn(x: number, y: number, z: number, t: number, vx = 0, vz = 0): void {
     const i = this.allocate();
     if (i < 0) return;
     const r = this.rng;
@@ -132,7 +132,9 @@ export class Flowers {
     this.pos[i * 3] = x;
     this.pos[i * 3 + 1] = y;
     this.pos[i * 3 + 2] = z;
-    this.vel.fill(0, i * 3, i * 3 + 3);
+    this.vel[i * 3] = vx;
+    this.vel[i * 3 + 1] = 0;
+    this.vel[i * 3 + 2] = vz;
 
     // Orientación inicial al azar: en la panícula las flores apuntan a cualquier lado.
     let qx = r.gauss(), qy = r.gauss(), qz = r.gauss(), qw = r.gauss();
