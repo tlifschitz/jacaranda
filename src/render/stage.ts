@@ -194,7 +194,7 @@ export class Stage {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
     const cam = art.camera;
-    this.camera = new THREE.PerspectiveCamera(cam.fov, 1, 0.05, 400);
+    this.camera = new THREE.PerspectiveCamera(options.seated ? cam.seated.fov : cam.fov, 1, 0.05, 400);
     const sun = new Sun(art);
     this.sun = sun;
 

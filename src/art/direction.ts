@@ -76,15 +76,17 @@ export const art = {
 
   /** Bajo el borde de la copa, a la altura de los ojos, mirando hacia el tronco. */
   camera: {
-    fov: 54,
+    /** Campo vertical, en grados. De pie, algo cerrado: acerca el árbol y calma la imagen. */
+    fov: 49,
     position: [1.4, 1.58, 5.6] as const,
     target: [-0.5, 2.25, 0] as const,
     /**
      * Punto de vista alternativo: sentado en el banco, con la cabeza vuelta
      * hacia el árbol. seat está en metros sobre el banco (a lo largo, altura
-     * de los ojos, hacia adelante); target, en el mundo.
+     * de los ojos, hacia adelante); target, en el mundo. El campo es más
+     * abierto: bajo la copa tienen que entrar las ramas sobre la cabeza.
      */
-    seated: { seat: [-0.3, 1.18, 0.0] as const, target: [0.2, 1.9, 0.9] as const, up: 1.0 },
+    seated: { seat: [-0.3, 1.18, 0.0] as const, target: [0.2, 1.9, 0.9] as const, up: 1.0, fov: 62 },
     /** Cuánto mueve la mirada el puntero. Ángulos en radianes, distancias en metros. */
     gaze: {
       yaw: 0.16,
