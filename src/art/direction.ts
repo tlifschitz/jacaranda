@@ -126,7 +126,8 @@ export const art = {
     dog: { every: [110, 320] as const, gain: 0.06 },
   },
 
-  bench: { wood: 0x2f5e3c, legs: 0x2a2f2b, position: [-3.4, 0, 0.9] as const, heading: 0.55 },
+  /** Pasando el árbol, al borde izquierdo del sendero y paralelo a él, mirando hacia la derecha. */
+  bench: { wood: 0x2f5e3c, legs: 0x2a2f2b, position: [0.45, 0, -3.5] as const, heading: 1.514 },
 
   /** Bajo el borde de la copa, a la altura de los ojos, mirando hacia el tronco. */
   camera: {

@@ -10,13 +10,18 @@
 /**
  * El sendero de piedritas: 1 en el medio, 0 afuera. Sale de los pies de quien
  * mira, pasa junto al tronco por su derecha y se va hacia el horizonte
- * serpenteando: apenas cerca, y con una curva amplia más allá del árbol.
+ * serpenteando: apenas cerca, con una curva amplia más allá del árbol, y al
+ * final dobla a la derecha para rodear la laguna.
  * También lo evalúa el shader del suelo, con la misma expresión.
  */
 export function pathAt(x: number, z: number): number {
-  const center = 1.45 + 0.5 * Math.sin(0.16 * z - 0.4) - 2.6 * Math.sin(0.04 * Math.min(z, 0));
-  const d = Math.abs(x - center);
-  return Math.min(1, Math.max(0, (0.5 - d) / 0.14));
+  // Lejos dobla a la derecha, cada vez más, para rodear la laguna en vez de morir en ella.
+  const far = Math.max(0, -z - 30);
+  const center = 1.95 + 0.5 * Math.sin(0.16 * z - 0.4) - 2.6 * Math.sin(0.04 * Math.min(z, 0)) + 0.045 * far * far;
+  // Donde dobla, el ancho se mide a través del sendero y no de costado.
+  const turn = 0.09 * far;
+  const d = Math.abs(x - center) / Math.sqrt(1 + turn * turn);
+  return Math.min(1, Math.max(0, (1 - d) / 0.2));
 }
 
 /** Entre las piedritas una flor se traba, aunque menos que en el pasto. */
@@ -90,8 +95,10 @@ float groundHeight(vec2 p) {
   return 0.65 * (groundNoise(0.07 * p + vec2(3.3, 8.1)) - 0.5) + 0.2 * (groundNoise(0.21 * p + vec2(19.7, 2.9)) - 0.5) - (${RELIEF_AT_TRUNK.toFixed(7)});
 }
 float groundPath(vec2 p) {
-  float center = 1.45 + 0.5 * sin(0.16 * p.y - 0.4) - 2.6 * sin(0.04 * min(p.y, 0.0));
-  return clamp((0.5 - abs(p.x - center)) / 0.14, 0.0, 1.0);
+  float far = max(0.0, -p.y - 30.0);
+  float center = 1.95 + 0.5 * sin(0.16 * p.y - 0.4) - 2.6 * sin(0.04 * min(p.y, 0.0)) + 0.045 * far * far;
+  float turn = 0.09 * far;
+  return clamp((1.0 - abs(p.x - center) / sqrt(1.0 + turn * turn)) / 0.2, 0.0, 1.0);
 }
 // Aspereza sin el sendero, que el suelo pinta aparte.
 float groundRoughness(vec2 p) {
