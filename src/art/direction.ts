@@ -59,7 +59,7 @@ export const art = {
      */
     fill: {
       /** Racimos extra por ramita. */
-      panicles: 2,
+      panicles: 6,
       /** Corolas en cada uno. */
       flowers: 15,
       length: 0.32,
