@@ -57,6 +57,20 @@ export function gustAt(w: WindParams, x: number, z: number, t: number): number {
   return e * e * e * (0.45 + 0.4 * front + 0.15 * flutter);
 }
 
+/**
+ * Cota superior barata del viento a ras del suelo en toda la escena. Sirve
+ * para no revisar flor por flor cuando está claro que nada se va a mover.
+ */
+export function groundWindBound(w: WindParams, t: number): number {
+  const a = Math.sin(0.11 * t);
+  const b = Math.sin(0.047 * t + 1.7);
+  const c = Math.sin(0.023 * t + 0.6);
+  // Margen por la variación espacial de la envolvente dentro de la escena.
+  const e = Math.min(1, 0.5 + 0.5 * (0.5 * a + 0.3 * b + 0.2 * c) + 0.08);
+  const g = e * e * e;
+  return 0.35 * (w.base + w.gust * g + w.turbulence * (0.3 + 0.7 * g));
+}
+
 export function windAt(
   w: WindParams,
   x: number,

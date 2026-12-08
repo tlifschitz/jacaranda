@@ -25,12 +25,12 @@ export interface WorldParams {
 
 export const defaultWorld: WorldParams = {
   seed: 20261208,
-  capacity: 1500,
+  capacity: 2000,
   dt: 1 / 120,
   canopy: { x: 0, z: 0, radius: 4.2, yMin: 3.2, yMax: 6.5 },
   dropRate: 0.5,
   gustBoost: 9,
-  prewarm: 1000,
+  prewarm: 1300,
   wind: defaultWind,
   flower: defaultFlowerParams,
 };
@@ -46,8 +46,10 @@ export class World {
     this.rng = new Rng(params.seed);
     this.flowers = new Flowers(params.capacity, params.flower, this.rng);
     this.time = this.pickStart();
-    const steps = Math.round(params.prewarm / params.dt);
-    for (let i = 0; i < steps; i++) this.step();
+    // El pasado se simula con un paso más grueso: nadie lo vio en detalle.
+    const coarse = params.dt * 3;
+    const steps = Math.round(params.prewarm / coarse);
+    for (let i = 0; i < steps; i++) this.step(coarse);
   }
 
   /**
@@ -87,17 +89,17 @@ export class World {
     this.acc += Math.min(elapsed, 0.1);
     const dt = this.params.dt;
     while (this.acc >= dt) {
-      this.step();
+      this.step(dt);
       this.acc -= dt;
     }
   }
 
-  private step(): void {
+  private step(dt: number): void {
     const p = this.params;
     const t = this.time;
-    this.shed(t, p.dt);
-    this.flowers.step(p.dt, t, p.wind);
-    this.time = t + p.dt;
+    this.shed(t, dt);
+    this.flowers.step(dt, t, p.wind);
+    this.time = t + dt;
   }
 
   /**

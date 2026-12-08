@@ -1,5 +1,6 @@
 import { Rng } from './rng';
-import { WindParams, windAt } from './wind';
+import { roughnessAt } from './ground';
+import { WindParams, groundWindBound, windAt } from './wind';
 
 /**
  * Dinámica de las flores.
@@ -24,6 +25,8 @@ export const enum FlowerState {
   Falling = 1,
   Settling = 2,
   Resting = 3,
+  /** Apoyada, pero arrastrada por una ráfaga. */
+  Sliding = 4,
 }
 
 export interface FlowerParams {
@@ -48,6 +51,10 @@ export interface FlowerParams {
   /** Altura del centro de la flor apoyada, m. */
   restHeight: number;
   restitution: number;
+  /** Segundos que una flor permanece en el suelo: se marchita y al final se deshace. */
+  groundLife: number;
+  /** Viento a ras del suelo (m/s) que hace falta para mover una flor fresca sobre tierra lisa. */
+  dragThreshold: number;
 }
 
 export const defaultFlowerParams: FlowerParams = {
@@ -64,6 +71,8 @@ export const defaultFlowerParams: FlowerParams = {
   trimAngle: 0.6,
   restHeight: 0.008,
   restitution: 0.12,
+  groundLife: 1200,
+  dragThreshold: 0.4,
 };
 
 const SETTLE_TIME = 0.28;
@@ -92,7 +101,11 @@ export class Flowers {
   private settleT: Float32Array;
   private settleFrom: Float32Array;
   private settleTo: Float32Array;
-  private born: Float32Array;
+  private grip: Float32Array;
+  private free: number[] = [];
+  private cursor = 0;
+  /** Flores que una ráfaga está arrastrando ahora. */
+  sliding = 0;
 
   private w = [0, 0, 0];
   /** Flores que tocaron el suelo en el último paso (para el sonido futuro). */
@@ -119,11 +132,11 @@ export class Flowers {
     this.settleT = new Float32Array(capacity);
     this.settleFrom = new Float32Array(capacity * 4);
     this.settleTo = new Float32Array(capacity * 4);
-    this.born = new Float32Array(capacity);
+    this.grip = new Float32Array(capacity);
   }
 
   /** Desprende una flor en (x, y, z). Si no hay lugar, recicla la más vieja del suelo. */
-  spawn(x: number, y: number, z: number, t: number, vx = 0, vz = 0): void {
+  spawn(x: number, y: number, z: number, _t: number, vx = 0, vz = 0): void {
     const i = this.allocate();
     if (i < 0) return;
     const r = this.rng;
@@ -177,20 +190,106 @@ export class Flowers {
     this.misc[i * 4 + 2] = -1;
     this.misc[i * 4 + 3] = 0;
     this.state[i] = FlowerState.Falling;
-    this.born[i] = t;
+    this.grip[i] = 0.8 + 0.9 * r.next();
   }
 
   private allocate(): number {
+    const reused = this.free.pop();
+    if (reused !== undefined) return reused;
     if (this.count < this.capacity) return this.count++;
+    // Sin lugar: se va la que lleva más tiempo en el suelo, que ya casi no se ve.
     let oldest = -1;
     let oldestT = Infinity;
     for (let i = 0; i < this.capacity; i++) {
-      if (this.state[i] === FlowerState.Resting && this.born[i] < oldestT) {
-        oldestT = this.born[i];
+      const landed = this.misc[i * 4 + 2];
+      if (this.state[i] === FlowerState.Resting && landed < oldestT) {
+        oldestT = landed;
         oldest = i;
       }
     }
     return oldest;
+  }
+
+  private release(i: number): void {
+    this.state[i] = FlowerState.Free;
+    this.misc[i * 4] = 0;
+    this.free.push(i);
+  }
+
+  /**
+   * Las flores apoyadas duermen. En cada paso se revisa solo una parte: las que
+   * cumplieron su tiempo se deshacen, y las que una ráfaga alcanza a mover
+   * despiertan y se deslizan hasta que el viento afloja o el pasto las frena.
+   */
+  private wake(dt: number, t: number, wind: WindParams): void {
+    const p = this.params;
+    const w = this.w;
+    // Cada flor se revisa unas dos veces por segundo.
+    const n = Math.min(this.count, Math.ceil(this.count * dt * 2));
+    // Por debajo de este viento ninguna flor puede moverse.
+    const still = groundWindBound(wind, t) < p.dragThreshold * 0.8 * 0.75;
+    for (let k = 0; k < n; k++) {
+      const i = this.cursor++ % this.count;
+      if (this.state[i] !== FlowerState.Resting) continue;
+      const i3 = i * 3, i4 = i * 4;
+      const age = (t - this.misc[i4 + 2]) / p.groundLife;
+      if (age >= 1) {
+        this.release(i);
+        continue;
+      }
+      if (still) continue;
+      windAt(wind, this.pos[i3], 0.02, this.pos[i3 + 2], t, w);
+      if (Math.hypot(w[0], w[2]) > this.holdAt(i, age)) {
+        this.state[i] = FlowerState.Sliding;
+        this.sliding++;
+      }
+    }
+  }
+
+  /** Viento necesario para mover la flor i donde está: más en el pasto, más si está marchita y pegada. */
+  private holdAt(i: number, age: number): number {
+    const rough = roughnessAt(this.pos[i * 3], this.pos[i * 3 + 2]);
+    return this.params.dragThreshold * this.grip[i] * (0.75 + 0.75 * rough) * (1 + 2 * age);
+  }
+
+  private slide(i: number, dt: number, t: number, wind: WindParams): void {
+    const i3 = i * 3, i4 = i * 4;
+    const { pos, vel, quat } = this;
+    const w = this.w;
+    windAt(wind, pos[i3], 0.02, pos[i3 + 2], t, w);
+    const speed = Math.hypot(w[0], w[2]);
+    const age = (t - this.misc[i4 + 2]) / this.params.groundLife;
+    const hold = this.holdAt(i, age);
+
+    // El viento la empuja; el roce con el suelo la frena.
+    const k = 1 - Math.exp(-6 * dt);
+    const push = Math.max(0, 1 - (0.6 * hold) / Math.max(speed, 1e-3));
+    vel[i3] += (w[0] * push - vel[i3]) * k;
+    vel[i3 + 2] += (w[2] * push - vel[i3 + 2]) * k;
+    const vx = vel[i3], vz = vel[i3 + 2];
+    const v = Math.hypot(vx, vz);
+    pos[i3] += vx * dt;
+    pos[i3 + 2] += vz * dt;
+
+    // Rueda sobre sí misma, con pequeños saltos.
+    if (v > 1e-3) {
+      const size = this.misc[i4];
+      const ang = (v * dt) / (size * 0.35);
+      const s = Math.sin(ang * 0.5), c = Math.cos(ang * 0.5);
+      const rx = (vz / v) * s, rz = (-vx / v) * s;
+      const qx = quat[i4], qy = quat[i4 + 1], qz = quat[i4 + 2], qw = quat[i4 + 3];
+      quat[i4] = c * qx + rx * qw - rz * qy;
+      quat[i4 + 1] = c * qy + rz * qx - rx * qz;
+      quat[i4 + 2] = c * qz + rz * qw + rx * qy;
+      quat[i4 + 3] = c * qw - rx * qx - rz * qz;
+      const rest = this.params.restHeight * (size / this.params.size);
+      pos[i3 + 1] = rest + size * 0.25 * Math.abs(Math.sin(this.phase[i3] + pos[i3] * 31 + pos[i3 + 2] * 27));
+    }
+
+    if (speed < 0.7 * hold) {
+      this.sliding--;
+      this.beginSettle(i, t, false);
+    }
   }
 
   step(dt: number, t: number, wind: WindParams): void {
@@ -198,6 +297,7 @@ export class Flowers {
     const p = this.params;
     const w = this.w;
     this.landed = 0;
+    this.wake(dt, t, wind);
 
     for (let i = 0; i < this.count; i++) {
       const st = state[i];
@@ -207,6 +307,10 @@ export class Flowers {
 
       if (st === FlowerState.Settling) {
         this.settle(i, dt);
+        continue;
+      }
+      if (st === FlowerState.Sliding) {
+        this.slide(i, dt, t, wind);
         continue;
       }
 
@@ -297,13 +401,13 @@ export class Flowers {
           vel[i3 + 2] *= 0.5;
           ang[i3] *= 0.5; ang[i3 + 1] *= 0.5; ang[i3 + 2] *= 0.5;
         } else {
-          this.beginSettle(i, t);
+          this.beginSettle(i, t, true);
         }
       }
     }
   }
 
-  private beginSettle(i: number, t: number): void {
+  private beginSettle(i: number, t: number, landing: boolean): void {
     const i3 = i * 3, i4 = i * 4;
     const q = this.quat;
     const qx = q[i4], qy = q[i4 + 1], qz = q[i4 + 2], qw = q[i4 + 3];
@@ -339,8 +443,10 @@ export class Flowers {
     this.settleT[i] = 0;
     this.vel[i3 + 1] = 0;
     this.state[i] = FlowerState.Settling;
-    this.misc[i4 + 2] = t;
-    this.landed++;
+    if (landing) {
+      this.misc[i4 + 2] = t;
+      this.landed++;
+    }
   }
 
   private settle(i: number, dt: number): void {

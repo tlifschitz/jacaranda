@@ -26,7 +26,7 @@ La captura histórica fue elegida por mostrar los jacarandás florecidos en novi
 La imagen permite identificar elementos concretos para la dirección artística:
 
 -   Varios jacarandás agrupados, con copas irregulares que casi se entrelazan.
--   Un parque abierto, con pasto seco y ralo, manchones de tierra, un sendero rosado y sombras duras y moteadas.
+-   Un parque abierto, con pasto ralo, manchones de tierra, un sendero rosado y sombras duras y moteadas. En la captura de 2021 el pasto se ve seco; lo habitual en noviembre es que esté verde, y así debe verse en la experiencia.
 -   Troncos inclinados, ramificados desde abajo, con las flores agrupadas en racimos sobre ramas oscuras y poco follaje propio.
 -   El contraste entre el cielo azul, la vegetación y las flores violetas.
 -   La presencia de la ciudad en la periferia del paisaje, sin dominarlo.
@@ -74,7 +74,7 @@ La intención es que alguien que creció en esta ciudad y emigró pueda abrir la
 La nostalgia debe surgir del reconocimiento de lo cotidiano:
 
 -   La luz cálida de una tarde de primavera.
--   El pasto seco y la tierra de un parque en primavera.
+-   El pasto verde de noviembre, con manchones de tierra.
 -   Un banco verde de plaza.
 -   Las sombras de las ramas sobre el suelo.
 -   El violeta de las flores acumuladas.

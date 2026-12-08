@@ -8,8 +8,10 @@ export const art = {
   sky: { color: 0xa9c0de, intensity: 0.75 },
   bounce: { color: 0x8f7a58, intensity: 0.35 },
 
-  /** Provisorio hasta el paso 5: cielo despejado de tarde y tierra seca al sol. */
-  backdrop: { top: 0x4f86cf, horizon: 0xdce6ea, ground: 0xa8976c, groundFar: 0xdce6ea },
+  /** Provisorio hasta el paso 5: cielo despejado de tarde. */
+  backdrop: { top: 0x4f86cf, horizon: 0xdce6ea },
+  /** Pasto verde de noviembre con manchones de tierra; a lo lejos se funde con el aire. */
+  ground: { grass: 0x66783f, grassLight: 0x848f50, dirt: 0x8f8162, far: 0xdce6ea },
 
   flower: {
     /** Lóbulos: violeta azulado del jacarandá, no magenta. */
@@ -22,8 +24,6 @@ export const art = {
     /** Hacia dónde va al marchitarse. */
     wilted: 0x8b7a6b,
     translucency: 0.7,
-    /** Segundos hasta marchitarse del todo (acelerado respecto de la realidad). */
-    wiltTime: 900,
   },
 
   camera: { fov: 42, position: [0.3, 1.58, 3.1] as const, target: [0, 1.2, -1.6] as const },

@@ -14,7 +14,7 @@ attribute vec3 aPos;
 attribute vec4 aQuat;
 attribute vec4 aMisc;
 uniform float uTime;
-uniform float uWiltTime;
+uniform float uLife;
 varying vec3 vNormal;
 varying vec3 vView;
 varying float vAlong;
@@ -23,18 +23,21 @@ varying float vAge;
 ${QUAT_ROTATE}
 void main() {
   float size = aMisc.x;
-  // Edad desde que tocó el suelo, 0..1. En el aire: 0.
-  float age = aMisc.z < 0.0 ? 0.0 : clamp((uTime - aMisc.z) / uWiltTime, 0.0, 1.0);
+  // Vida en el suelo, 0..1: fresca, marchita y al final deshecha. En el aire: 0.
+  float age = aMisc.z < 0.0 ? 0.0 : clamp((uTime - aMisc.z) / uLife, 0.0, 1.0);
+  float wilt = smoothstep(0.0, 0.7, age);
   vec3 p = position;
   // Al marchitarse la corola se aplasta y se encoge.
-  p.xz *= 1.0 - 0.25 * age;
-  p *= 1.0 - 0.2 * age;
+  p.xz *= 1.0 - 0.3 * wilt;
+  p *= 1.0 - 0.2 * wilt;
+  // Al final se deshace: se hunde en el suelo hasta desaparecer.
+  p *= 1.0 - smoothstep(0.78, 1.0, age);
   vec3 world = aPos + rotate(aQuat, p * size);
   vNormal = rotate(aQuat, normal);
   vView = cameraPosition - world;
   vAlong = aAlong;
   vSeed = aMisc.y;
-  vAge = age;
+  vAge = wilt;
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
 
@@ -94,6 +97,8 @@ const shadowVertex = /* glsl */ `
 attribute vec3 aPos;
 attribute vec4 aMisc;
 uniform vec3 uSunDir;
+uniform float uTime;
+uniform float uLife;
 varying vec2 vUv;
 varying float vAlpha;
 void main() {
@@ -101,7 +106,8 @@ void main() {
   // La sombra cae donde la proyecta el sol y se difumina con la altura.
   vec2 base = aPos.xz - uSunDir.xz / max(uSunDir.y, 0.2) * h;
   float radius = aMisc.x * (0.75 + 2.2 * min(h, 2.0));
-  vAlpha = aMisc.x > 0.0 ? 0.5 / (1.0 + 14.0 * h * h) : 0.0;
+  float age = aMisc.z < 0.0 ? 0.0 : clamp((uTime - aMisc.z) / uLife, 0.0, 1.0);
+  vAlpha = aMisc.x > 0.0 ? 0.5 / (1.0 + 14.0 * h * h) * (1.0 - smoothstep(0.6, 0.95, age)) : 0.0;
   vUv = position.xz;
   vec3 world = vec3(base.x + position.x * radius, 0.002, base.y + position.z * radius);
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
@@ -127,6 +133,7 @@ export class FlowerLayer {
   private geometries: THREE.InstancedBufferGeometry[] = [];
 
   constructor(private flowers: Flowers, art: Art, sunDir: THREE.Vector3) {
+    const life = flowers.params.groundLife;
     const aPos = new THREE.InstancedBufferAttribute(flowers.pos, 3);
     const aQuat = new THREE.InstancedBufferAttribute(flowers.quat, 4);
     const aMisc = new THREE.InstancedBufferAttribute(flowers.misc, 4);
@@ -140,7 +147,7 @@ export class FlowerLayer {
       side: THREE.DoubleSide,
       uniforms: {
         uTime: { value: 0 },
-        uWiltTime: { value: f.wiltTime },
+        uLife: { value: life },
         uSunDir: { value: sunDir },
         uSun: { value: linear(art.sun.color).multiplyScalar(art.sun.intensity) },
         uSky: { value: linear(art.sky.color).multiplyScalar(art.sky.intensity) },
@@ -169,7 +176,7 @@ export class FlowerLayer {
       new THREE.ShaderMaterial({
         vertexShader: shadowVertex,
         fragmentShader: shadowFragment,
-        uniforms: { uSunDir: { value: sunDir } },
+        uniforms: { uSunDir: { value: sunDir }, uTime: this.material.uniforms.uTime, uLife: { value: life } },
         transparent: true,
         depthWrite: false,
       }),
