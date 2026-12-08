@@ -78,7 +78,7 @@ export const art = {
    * Sonido. Volúmenes de 0 a 1; tiempos en segundos. Todo es tenue: acompaña.
    */
   sound: {
-    volume: 0.6,
+    volume: 0.3,
     /**
      * Nivel del conjunto del viento. El libro usa 0,45, pero con los filtros
      * del navegador eso sale casi inaudible (medido); esto es cuatro veces más.
@@ -91,7 +91,7 @@ export const art = {
      * parque no tiene edificios ni aberturas, así que es lo primero a bajar.
      */
     // buildings va bajo: el capítulo pide mezclar esa voz "quietly" en la escena.
-    voices: { buildings: 0.25, doorways: 1, wires: 1, leaves: 1 },
+    voices: { buildings: 0.25, doorways: 1, wires: 1, leaves: 0 },
     /** Pájaros lejanos: cada cuánto canta alguno (mínimo y máximo) y qué tan fuerte. */
     birds: { every: [6, 24] as const, gain: 0.05 },
     /** Un perro, muy de tanto en tanto. */
