@@ -1,4 +1,5 @@
 import { art } from './art/direction';
+import { Soundscape } from './audio/soundscape';
 import { Stage } from './render/stage';
 import { growTree } from './sim/tree';
 import { World, defaultWorld } from './sim/world';
@@ -21,6 +22,10 @@ const stage = new Stage(document.getElementById('scene') as HTMLCanvasElement, w
   ownShadow: query.get('shadow') === '1',
 });
 
+// Quien oye está donde está quien mira. ?mute=1 arranca en silencio; la tecla M lo alterna.
+const sound = new Soundscape(world, art, art.camera.position);
+if (query.get('mute') === '1') sound.setMuted(true);
+
 const loadMs = performance.now() - loadStart;
 
 let last = performance.now();
@@ -29,12 +34,13 @@ function frame(now: number): void {
   last = now;
   world.advance(elapsed);
   stage.render(elapsed);
+  sound.update();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
 // Solo para ajustar a mano desde la consola durante el desarrollo.
 if (import.meta.env.DEV) {
-  Object.assign(window, { world, art, seed, stage, loadMs });
+  Object.assign(window, { world, art, seed, stage, loadMs, sound });
   void import('./dev/bench').then((m) => m.installBench(world, stage));
 }
