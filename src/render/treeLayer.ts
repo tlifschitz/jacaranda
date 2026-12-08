@@ -337,41 +337,55 @@ function shadeOf(tree: Tree, anchors: number[], sunDir: THREE.Vector3): Float32A
   return shade;
 }
 
-/** Corolas de relleno alrededor de cada racimo: iguales a las de verdad, pero fijas. */
+/**
+ * Racimos de relleno. Cada uno nace sobre la ramita, entre un nudo y el
+ * anterior, y sus corolas se aprietan contra un eje: cuelgan de la rama, no
+ * flotan alrededor.
+ */
 function buildFill(tree: Tree, canopy: Canopy, art: Art, sunDir: THREE.Vector3): THREE.InstancedBufferGeometry {
   const f = art.tree.fill;
   const rng = new Rng(tree.count + 31);
   const shade = shadeOf(tree, canopy.anchors, sunDir);
-  const n = canopy.anchors.length * f.perPanicle;
+  const n = canopy.anchors.length * f.panicles * f.flowers;
   const aPos = new Float32Array(n * 3), aQuat = new Float32Array(n * 4);
   const aMisc = new Float32Array(n * 4), aAnchor = new Float32Array(n * 3);
-  const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
+  const base = new THREE.Vector3(), tip = new THREE.Vector3(), parent = new THREE.Vector3();
+  const axis = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  const side = new THREE.Vector3(), dir = new THREE.Vector3();
   let k = 0;
-  canopy.anchors.forEach((tip, index) => {
-    // Centro del racimo: el promedio de sus corolas.
-    let cx = 0, cy = 0, cz = 0;
-    for (let j = 0; j < canopy.per; j++) {
-      const c = (index * canopy.per + j) * 3;
-      cx += canopy.pos[c]; cy += canopy.pos[c + 1]; cz += canopy.pos[c + 2];
-    }
-    cx /= canopy.per; cy /= canopy.per; cz /= canopy.per;
-    for (let j = 0; j < f.perPanicle; j++, k++) {
-      dir.set(rng.gauss(), rng.gauss() * 0.75, rng.gauss());
-      // Ninguna suelta lejos del racimo: quedaría flotando en el aire.
-      dir.clampLength(0, 1.5);
-      aPos[k * 3] = cx + dir.x * f.spread;
-      aPos[k * 3 + 1] = cy + dir.y * f.spread;
-      aPos[k * 3 + 2] = cz + dir.z * f.spread;
-      // Miran hacia afuera del racimo y algo hacia abajo, como las demás.
-      const facing = 0.5 + 0.5 * dir.normalize().dot(sunDir);
-      dir.y -= 0.45;
-      q.setFromUnitVectors(up, dir.normalize());
-      aQuat[k * 4] = q.x; aQuat[k * 4 + 1] = q.y; aQuat[k * 4 + 2] = q.z; aQuat[k * 4 + 3] = q.w;
-      aMisc[k * 4] = canopy.params.flowerSize * rng.range(0.8, 1.25);
-      aMisc[k * 4 + 1] = rng.next();
-      aMisc[k * 4 + 2] = tree.flex[tip];
-      aMisc[k * 4 + 3] = 0.22 + 0.78 * shade[index] * (0.55 + 0.45 * facing);
-      aAnchor.set(tree.pos.subarray(tip * 3, tip * 3 + 3), k * 3);
+  canopy.anchors.forEach((node, index) => {
+    tip.fromArray(tree.pos, node * 3);
+    parent.fromArray(tree.pos, tree.parent[node] * 3);
+    for (let p = 0; p < f.panicles; p++) {
+      // Nace en algún punto de la ramita.
+      base.copy(parent).lerp(tip, rng.range(0.25, 1));
+      // Sale hacia un costado de la rama, con algo de la dirección de la rama y de la luz.
+      axis.set(rng.gauss(), rng.gauss() * 0.6 + 0.35, rng.gauss()).normalize();
+      axis.addScaledVector(dir.fromArray(tree.tangent, node * 3), 0.5).normalize();
+      e1.crossVectors(axis, Math.abs(axis.y) > 0.9 ? side.set(1, 0, 0) : up).normalize();
+      e2.crossVectors(axis, e1);
+      const length = f.length * rng.range(0.7, 1.3);
+      for (let j = 0; j < f.flowers; j++, k++) {
+        const s = rng.next();
+        const a = rng.next() * Math.PI * 2;
+        const r = f.width * (1 - 0.6 * s) * (0.35 + 0.65 * Math.sqrt(rng.next()));
+        side.copy(e1).multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a));
+        aPos[k * 3] = base.x + axis.x * s * length + side.x * r;
+        aPos[k * 3 + 1] = base.y + axis.y * s * length + side.y * r;
+        aPos[k * 3 + 2] = base.z + axis.z * s * length + side.z * r;
+        const facing = 0.5 + 0.5 * side.dot(sunDir);
+        // Cada corola mira hacia afuera del eje y algo hacia abajo.
+        dir.copy(side).addScaledVector(axis, 0.35).addScaledVector(up, -0.45);
+        dir.x += rng.gauss() * 0.3; dir.y += rng.gauss() * 0.3; dir.z += rng.gauss() * 0.3;
+        q.setFromUnitVectors(up, dir.normalize());
+        aQuat[k * 4] = q.x; aQuat[k * 4 + 1] = q.y; aQuat[k * 4 + 2] = q.z; aQuat[k * 4 + 3] = q.w;
+        aMisc[k * 4] = canopy.params.flowerSize * rng.range(0.8, 1.2);
+        aMisc[k * 4 + 1] = rng.next();
+        aMisc[k * 4 + 2] = tree.flex[node];
+        aMisc[k * 4 + 3] = 0.22 + 0.78 * shade[index] * (0.55 + 0.45 * facing);
+        aAnchor[k * 3] = tip.x; aAnchor[k * 3 + 1] = tip.y; aAnchor[k * 3 + 2] = tip.z;
+      }
     }
   });
   const source = createCanopyFlowerGeometry();
