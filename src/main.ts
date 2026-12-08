@@ -38,9 +38,12 @@ let last = performance.now();
 function frame(now: number): void {
   const elapsed = (now - last) / 1000;
   last = now;
+  // El mundo recupera todo el tiempo que pasó, aunque la pestaña haya estado oculta.
   world.advance(elapsed);
-  stage.render(elapsed);
-  sound.update(elapsed);
+  // La mirada y el sonido no: retoman desde donde estaban.
+  const shown = Math.min(elapsed, 0.1);
+  stage.render(shown);
+  sound.update(shown);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

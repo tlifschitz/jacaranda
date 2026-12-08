@@ -63,7 +63,9 @@ export class World {
     this.canopy = new Canopy(params.canopy, tree);
     this.flowers = new Flowers(params.capacity, params.flower, this.rng, this.carpet);
     this.time = this.pickStart();
-    this.layPast();
+    // El último tramo (freshTime) no se resume: lo simula en detalle el prewarm.
+    const now = this.time + params.prewarm;
+    this.lay(now - params.past, now - params.flower.freshTime);
     // El pasado se simula con un paso más grueso: nadie lo vio en detalle.
     const coarse = params.dt * 3;
     const steps = Math.round(params.prewarm / coarse);
@@ -101,7 +103,7 @@ export class World {
    * proporciones salen de medir la simulación real, así que la alfombra con
    * que se entra tiene la misma forma que la que se va formando después.
    */
-  private layPast(): void {
+  private lay(from: number, to: number): void {
     const p = this.params;
     const f = p.flower;
     const canopy = this.canopy;
@@ -109,8 +111,7 @@ export class World {
     const rng = this.rng;
     const air = [0, 0, 0], low = [0, 0, 0];
     const bin = 5;
-    for (let age = p.past; age > f.freshTime; age -= bin) {
-      const t0 = this.time + p.prewarm - age;
+    for (let t0 = from; t0 < to; t0 += bin) {
       // 1.18: a veces se sueltan dos o tres juntas.
       const expected = this.rateAt(t0) * bin * 1.18;
       const n = Math.floor(expected) + (rng.next() < expected % 1 ? 1 : 0);
@@ -183,10 +184,31 @@ export class World {
     return p.dropRate * (0.6 + 1.2 * mood * mood) * (1 + p.gustBoost * gust);
   }
 
+  /**
+   * El tiempo pasa siempre, se mire o no. Un navegador deja de avisar a una
+   * pestaña oculta, así que al volver se recupera de una vez todo lo que pasó:
+   * lo viejo se resume como el pasado con que se entra (flores que cayeron,
+   * huecos en la copa, lo que se marchitó) y los últimos segundos se simulan
+   * en detalle, para que al mirar de nuevo haya flores en el aire.
+   */
+  private catchUp(gap: number): void {
+    const p = this.params;
+    const detailed = Math.min(gap, 30);
+    const end = this.time + gap - detailed;
+    // Lo que cayó hace más de lo que dura una flor en el suelo ya no está.
+    this.lay(Math.max(this.time, end - p.flower.groundLife), end);
+    this.time = end;
+    const coarse = p.dt * 3;
+    for (let i = Math.round(detailed / coarse); i > 0; i--) this.step(coarse);
+  }
+
   /** Avanza el tiempo real transcurrido, en pasos fijos. */
   advance(elapsed: number): void {
-    // Si la pestaña estuvo oculta no se intenta recuperar el tiempo perdido.
-    this.acc += Math.min(elapsed, 0.1);
+    if (elapsed > 1) {
+      this.catchUp(elapsed);
+      return;
+    }
+    this.acc += elapsed;
     const dt = this.params.dt;
     while (this.acc >= dt) {
       this.step(dt);
