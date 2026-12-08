@@ -52,7 +52,7 @@ export function roughnessAt(x: number, z: number): number {
 
 /** Lomas anchas y, encima, ondulaciones más chicas. En metros. */
 function relief(x: number, z: number): number {
-  return 0.4 * (noiseAt(0.07 * x + 3.3, 0.07 * z + 8.1) - 0.5) + 0.14 * (noiseAt(0.21 * x + 19.7, 0.21 * z + 2.9) - 0.5);
+  return 0.65 * (noiseAt(0.07 * x + 3.3, 0.07 * z + 8.1) - 0.5) + 0.2 * (noiseAt(0.21 * x + 19.7, 0.21 * z + 2.9) - 0.5);
 }
 /** El pie del tronco queda en y = 0: el árbol no se mueve, el terreno se acomoda. */
 const RELIEF_AT_TRUNK = relief(0, 0);
@@ -82,7 +82,7 @@ float groundNoise(vec2 p) {
   return a + (b - a) * f.x + (c - a + (a - b - c + d) * f.x) * f.y;
 }
 float groundHeight(vec2 p) {
-  return 0.4 * (groundNoise(0.07 * p + vec2(3.3, 8.1)) - 0.5) + 0.14 * (groundNoise(0.21 * p + vec2(19.7, 2.9)) - 0.5) - (${RELIEF_AT_TRUNK.toFixed(7)});
+  return 0.65 * (groundNoise(0.07 * p + vec2(3.3, 8.1)) - 0.5) + 0.2 * (groundNoise(0.21 * p + vec2(19.7, 2.9)) - 0.5) - (${RELIEF_AT_TRUNK.toFixed(7)});
 }
 float groundPath(vec2 p) {
   float center = -8.5 + 1.8 * sin(0.11 * p.x + 0.6) + 0.03 * p.x;
