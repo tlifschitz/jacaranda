@@ -31,14 +31,18 @@ void main() {
   float age = aMisc.z < 0.0 ? 0.0 : clamp((uTime - aMisc.z) / uLife, 0.0, 1.0);
   // Conserva el violeta un buen rato; recién después se apaga y se pone parda.
   float wilt = smoothstep(0.3, 0.85, age);
-  vec3 p = position;
-  // Al marchitarse la corola se aplasta y se encoge.
-  p.xz *= 1.0 - 0.3 * wilt;
-  p *= 1.0 - 0.2 * wilt;
-  // Al final se deshace: se hunde en el suelo hasta desaparecer.
-  p *= 1.0 - smoothstep(0.88, 1.0, age);
-  vec3 world = aPos + rotate(aQuat, p * size);
-  vNormal = rotate(aQuat, normal);
+  // Al marchitarse la corola se encoge; al final se deshace hasta desaparecer.
+  float shrink = (1.0 - 0.2 * wilt) * (1.0 - smoothstep(0.88, 1.0, age));
+  vec3 offset = rotate(aQuat, position * size * shrink);
+  vec3 n = rotate(aQuat, normal);
+  // Y se aplasta contra el piso: pierde altura, medida en el mundo y no en la
+  // flor, y se desparrama apenas hacia los costados.
+  float squash = 1.0 - 0.72 * wilt;
+  offset.y *= squash;
+  offset.xz *= 1.0 + 0.12 * wilt;
+  n.y /= squash;
+  vec3 world = vec3(aPos.x, aPos.y * squash * shrink, aPos.z) + offset;
+  vNormal = normalize(n);
   vView = cameraPosition - world;
   vAlong = aAlong;
   vSeed = aMisc.y;

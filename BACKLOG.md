@@ -1,11 +1,5 @@
 # Mejoras pendientes
 
-## Suelo
-
-- **Que el aplastado se vea.** Las flores viejas ya quedan pegadas al piso y
-  el viento no las mueve, pero al marchitarse solo se encogen: no quedan
-  chatas contra el suelo.
-
 ## Árbol
 
 - **Tronco.** Es un cilindro liso que termina en seco contra el suelo: faltan
