@@ -22,6 +22,7 @@ export class Gaze {
   private clock = 0;
   private still: boolean;
   private look = new THREE.Vector3();
+  private motion = false;
 
   constructor(
     private camera: THREE.PerspectiveCamera,
@@ -41,6 +42,8 @@ export class Gaze {
     let idle = 0;
     const home = () => this.want.set(0, 0);
     window.addEventListener('pointermove', (e) => {
+      // Con el teléfono guiando la mirada, el dedo no la mueve.
+      if (this.motion && e.pointerType !== 'mouse') return;
       this.want.set((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
       // El cursor estorba la contemplación: se esconde cuando deja de moverse.
       element.style.cursor = '';
@@ -51,7 +54,48 @@ export class Gaze {
     window.addEventListener('blur', home);
     window.addEventListener('pointerup', (e) => {
       // En pantallas táctiles, al levantar el dedo la mirada vuelve al frente.
-      if (e.pointerType !== 'mouse') home();
+      if (e.pointerType !== 'mouse' && !this.motion) home();
+    });
+  }
+
+  /**
+   * En un teléfono la mirada sigue al aparato: girarlo o inclinarlo es girar o
+   * inclinar la cabeza. Hay que llamarla desde un toque, porque algunos
+   * teléfonos piden permiso para leer el movimiento y solo lo aceptan así.
+   */
+  async enableMotion(): Promise<void> {
+    if (this.motion || typeof DeviceOrientationEvent === 'undefined') return;
+    this.motion = true;
+    const ask = (DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> }).requestPermission;
+    try {
+      if (ask && (await ask()) !== 'granted') return;
+    } catch {
+      this.motion = false;
+      return;
+    }
+    const rad = Math.PI / 180;
+    // Hacia dónde apunta el dorso del teléfono: altura sobre el horizonte y rumbo.
+    let height0 = 0, heading0 = 0, started = false;
+    window.addEventListener('deviceorientation', (e) => {
+      if (e.alpha === null || e.beta === null || e.gamma === null) return;
+      const a = e.alpha * rad, b = e.beta * rad, c = e.gamma * rad;
+      const x = -(Math.cos(c) * Math.sin(a) * Math.sin(b) + Math.cos(a) * Math.sin(c));
+      const y = -(Math.sin(a) * Math.sin(c) - Math.cos(a) * Math.cos(c) * Math.sin(b));
+      const height = Math.asin(Math.max(-1, Math.min(1, -Math.cos(b) * Math.cos(c))));
+      const heading = Math.atan2(x, y);
+      if (!started) {
+        // Como esté sostenido al empezar es "mirar al frente".
+        height0 = height;
+        heading0 = heading;
+        started = true;
+      }
+      let turn = heading - heading0;
+      turn -= 2 * Math.PI * Math.round(turn / (2 * Math.PI));
+      const reach = this.art.camera.gaze.tilt;
+      this.want.set(Math.max(-1, Math.min(1, turn / reach)), Math.max(-1, Math.min(1, (height - height0) / reach)));
+      // El "frente" se acomoda muy de a poco a la postura de quien mira.
+      height0 += (height - height0) * 0.0005;
+      heading0 += turn * 0.0005;
     });
   }
 

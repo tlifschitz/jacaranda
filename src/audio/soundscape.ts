@@ -97,11 +97,16 @@ export class Soundscape {
   private start(): void {
     if (!this.ctx) this.build();
     const ctx = this.ctx!;
-    if (ctx.state === 'suspended') void ctx.resume();
+    // En un teléfono el contexto puede quedar "interrumpido", no solo suspendido.
+    if (ctx.state !== 'running') void ctx.resume();
   }
 
   private build(): void {
     const s = this.art.sound;
+    // En iPhone el sonido de una página calla con el interruptor de silencio,
+    // salvo que la página se declare como reproducción, igual que un reproductor.
+    const session = (navigator as { audioSession?: { type: string } }).audioSession;
+    if (session) session.type = 'playback';
     const ctx = (this.ctx = new AudioContext());
     this.master = ctx.createGain();
     this.master.gain.value = 0;

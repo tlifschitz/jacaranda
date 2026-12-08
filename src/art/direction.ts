@@ -153,6 +153,8 @@ export const art = {
     seated: { seat: [0.35, 1.2, 0.0] as const, target: [-3.0, 2.5, 1.7] as const, up: 1.0, fov: 62 },
     /** Cuánto mueve la mirada el puntero. Ángulos en radianes, distancias en metros. */
     gaze: {
+      /** En un teléfono: cuánto hay que girarlo o inclinarlo (radianes) para llevar la mirada al extremo. */
+      tilt: 0.5,
       yaw: 0.16,
       /** Hasta lo más alto de la copa. Sentado bajo el árbol hace falta más: ver seated.up. */
       up: 0.7,

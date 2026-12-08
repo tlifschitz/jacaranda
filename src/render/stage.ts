@@ -316,6 +316,11 @@ export class Stage {
     this.camera.updateProjectionMatrix();
   }
 
+  /** En un teléfono, deja que el movimiento del aparato guíe la mirada. Llamar desde un toque. */
+  enableMotion(): void {
+    void this.gaze.enableMotion();
+  }
+
   /** elapsed: segundos reales desde el cuadro anterior. */
   render(elapsed = 0): void {
     this.gaze.update(Math.min(elapsed, 0.1));

@@ -1,0 +1,9 @@
+{
+  "name": "Jacaranda",
+  "short_name": "Jacaranda",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#b9b2a6",
+  "theme_color": "#b9b2a6"
+}

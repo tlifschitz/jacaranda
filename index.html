@@ -2,11 +2,18 @@
 <html lang="es">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- viewport-fit=cover: en un teléfono la escena llega hasta los bordes, también detrás de la muesca. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Agregada a la pantalla de inicio se abre sin las barras del navegador. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="theme-color" content="#b9b2a6" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <title>Jacaranda</title>
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #b9b2a6; }
-      canvas { display: block; width: 100%; height: 100%; }
+      canvas { display: block; width: 100%; height: 100%; touch-action: none; }
       /* La entrada: la escena ya se mueve detrás de un velo, y un clic la abre con sonido. */
       #intro {
         position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;

@@ -34,6 +34,18 @@ if (only === 'buildings' || only === 'doorways' || only === 'wires' || only === 
 
 // La entrada se va con el clic en "Empezar". Ese clic es además el gesto que el
 // navegador exige para dejar sonar la página.
+// En un teléfono, el primer toque deja que el movimiento del aparato guíe la
+// mirada y, donde el navegador lo permite, pone la escena en pantalla completa.
+if (window.matchMedia('(pointer: coarse)').matches) {
+  const first = () => {
+    window.removeEventListener('touchend', first);
+    stage.enableMotion();
+    const page = document.documentElement;
+    if (page.requestFullscreen && !document.fullscreenElement) void page.requestFullscreen().catch(() => {});
+  };
+  window.addEventListener('touchend', first);
+}
+
 const intro = document.getElementById('intro');
 document.getElementById('begin')?.addEventListener('click', () => {
   intro?.classList.add('leaving');
