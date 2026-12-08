@@ -80,7 +80,7 @@ export class Stage {
       new THREE.ShaderMaterial({
         vertexShader: backdropVertex,
         fragmentShader: groundFragment,
-        uniforms: { uNear: { value: new THREE.Color(b.ground) }, uFar: { value: new THREE.Color(b.horizon) } },
+        uniforms: { uNear: { value: new THREE.Color(b.ground) }, uFar: { value: new THREE.Color(b.groundFar) } },
       }),
     );
     sky.renderOrder = -1;

@@ -8,8 +8,8 @@ export const art = {
   sky: { color: 0xa9c0de, intensity: 0.75 },
   bounce: { color: 0x8f7a58, intensity: 0.35 },
 
-  /** Provisorio hasta el paso 5: aire tibio y tierra seca. */
-  backdrop: { top: 0xb7c3d0, horizon: 0xd9cdb6, ground: 0x9a8a6c, groundFar: 0xcfc3aa },
+  /** Provisorio hasta el paso 5: cielo despejado de tarde y tierra seca al sol. */
+  backdrop: { top: 0x4f86cf, horizon: 0xdce6ea, ground: 0xa8976c, groundFar: 0xdce6ea },
 
   flower: {
     /** Lóbulos: violeta azulado del jacarandá, no magenta. */
