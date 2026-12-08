@@ -37,6 +37,12 @@ if (only === 'buildings' || only === 'doorways' || only === 'wires' || only === 
 const intro = document.getElementById('intro');
 document.getElementById('begin')?.addEventListener('click', () => {
   intro?.classList.add('leaving');
+  // Se recuerda en este navegador, sin datos de la persona, para no mostrarla de nuevo.
+  try {
+    localStorage.setItem('jacaranda-entered', '1');
+  } catch {
+    // Sin almacenamiento, la entrada volverá a aparecer.
+  }
   window.setTimeout(() => intro?.remove(), 1800);
 });
 

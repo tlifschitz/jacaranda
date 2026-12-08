@@ -32,6 +32,15 @@
       <p>Un parque de Buenos Aires, una tarde de noviembre. No hay nada que hacer: solo mirar cómo caen las flores. En pantalla completa y con sonido es mejor.</p>
       <button id="begin" type="button">Empezar</button>
     </div>
+    <script>
+      // Quien ya entró una vez no vuelve a ver la entrada. Va acá, antes de cargar
+      // la escena, para que no llegue a asomar.
+      try {
+        if (localStorage.getItem('jacaranda-entered')) document.getElementById('intro').remove();
+      } catch (e) {
+        // Sin almacenamiento (navegación privada, por ejemplo) la entrada aparece siempre.
+      }
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
