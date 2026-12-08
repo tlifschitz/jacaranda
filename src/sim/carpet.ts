@@ -29,6 +29,16 @@ export class Carpet {
     this.misc = new Float32Array(capacity * 4);
   }
 
+  /** Agrega una flor ya apoyada, descrita valor por valor. */
+  put(x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number, size: number, seed: number, landed: number): void {
+    const k = (this.head = (this.head + 1) % this.capacity);
+    this.pos[k * 3] = x; this.pos[k * 3 + 1] = y; this.pos[k * 3 + 2] = z;
+    this.quat[k * 4] = qx; this.quat[k * 4 + 1] = qy; this.quat[k * 4 + 2] = qz; this.quat[k * 4 + 3] = qw;
+    this.misc[k * 4] = size; this.misc[k * 4 + 1] = seed; this.misc[k * 4 + 2] = landed; this.misc[k * 4 + 3] = 0;
+    if (this.count < this.capacity) this.count++;
+    this.version++;
+  }
+
   add(pos: Float32Array, quat: Float32Array, misc: Float32Array, i: number): void {
     const k = (this.head = (this.head + 1) % this.capacity);
     this.pos.set(pos.subarray(i * 3, i * 3 + 3), k * 3);

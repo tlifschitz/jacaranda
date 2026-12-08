@@ -29,19 +29,21 @@ void main() {
   float size = aMisc.x;
   // Vida en el suelo, 0..1: fresca, marchita y al final deshecha. En el aire: 0.
   float age = aMisc.z < 0.0 ? 0.0 : clamp((uTime - aMisc.z) / uLife, 0.0, 1.0);
-  float wilt = smoothstep(0.0, 0.7, age);
+  // Conserva el violeta un buen rato; recién después se apaga y se pone parda.
+  float wilt = smoothstep(0.3, 0.85, age);
   vec3 p = position;
   // Al marchitarse la corola se aplasta y se encoge.
   p.xz *= 1.0 - 0.3 * wilt;
   p *= 1.0 - 0.2 * wilt;
   // Al final se deshace: se hunde en el suelo hasta desaparecer.
-  p *= 1.0 - smoothstep(0.78, 1.0, age);
+  p *= 1.0 - smoothstep(0.88, 1.0, age);
   vec3 world = aPos + rotate(aQuat, p * size);
   vNormal = rotate(aQuat, normal);
   vView = cameraPosition - world;
   vAlong = aAlong;
   vSeed = aMisc.y;
-  vAge = wilt;
+  // La recién caída es apenas más intensa que la que lleva unos minutos.
+  vAge = max(0.2 * smoothstep(0.0, 0.05, age), wilt);
   vLight = sunlightQuick(aPos);
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
@@ -119,7 +121,7 @@ void main() {
   vec2 base = aPos.xz - uSunDir.xz / max(uSunDir.y, 0.2) * h;
   float radius = aMisc.x * (0.75 + 2.2 * min(h, 2.0));
   float age = aMisc.z < 0.0 ? 0.0 : clamp((uTime - aMisc.z) / uLife, 0.0, 1.0);
-  vAlpha = aMisc.x > 0.0 ? 0.5 / (1.0 + 14.0 * h * h) * (1.0 - smoothstep(0.6, 0.95, age)) : 0.0;
+  vAlpha = aMisc.x > 0.0 ? 0.5 / (1.0 + 14.0 * h * h) * (1.0 - smoothstep(0.75, 0.95, age)) : 0.0;
   // A la sombra del árbol una flor casi no proyecta sombra propia.
   vAlpha *= 0.2 + 0.8 * sunlightQuick(vec3(base.x, 0.0, base.y));
   vUv = position.xz;

@@ -5,8 +5,8 @@
 - **Que el aplastado se vea.** Las flores viejas ya quedan pegadas al piso y
   el viento no las mueve, pero al marchitarse solo se encogen: no quedan
   chatas contra el suelo.
-- **Densidad de la alfombra.** Tras una hora hay unas 7.000 flores en el
-  suelo. Se nota más poblado, pero no llega a ser un piso violeta.
+- **Titileo en el borde de la sombra.** Las flores del suelo que quedan justo
+  en el borde de la sombra del árbol titilan cuando la sombra se mece.
 
 ## Árbol
 

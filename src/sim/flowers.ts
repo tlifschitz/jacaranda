@@ -74,13 +74,13 @@ export const defaultFlowerParams: FlowerParams = {
   trimAngle: 0.6,
   restHeight: 0.008,
   restitution: 0.12,
-  groundLife: 5400,
+  groundLife: 10800,
   freshTime: 150,
   dragThreshold: 0.4,
 };
 
 const SETTLE_TIME = 0.28;
-const REST_TILT = 0.31; // la campana apoyada queda con la boca algo levantada
+export const REST_TILT = 0.31; // la campana apoyada queda con la boca algo levantada
 
 export class Flowers {
   readonly capacity: number;

@@ -1,8 +1,8 @@
 import { Carpet } from './carpet';
-import { Flowers, FlowerParams, defaultFlowerParams } from './flowers';
+import { Flowers, FlowerParams, REST_TILT, defaultFlowerParams } from './flowers';
 import { Rng } from './rng';
 import type { Tree } from './tree';
-import { WindParams, defaultWind, gustAt, windAt } from './wind';
+import { WindParams, defaultWind, gustAt, headingAt, windAt } from './wind';
 
 /**
  * El mundo simulado. No conoce el renderer: avanza con paso fijo y expone su
@@ -21,10 +21,11 @@ export interface WorldParams {
   /** Cuánto multiplica una ráfaga plena el desprendimiento. */
   gustBoost: number;
   /**
-   * Segundos simulados antes de mostrar la escena: al entrar ya está viva. Es
-   * menos que lo que dura una flor en el suelo, así que la alfombra sigue
-   * creciendo durante la visita.
+   * Segundos de pasado con que arranca la alfombra. Es menos que lo que dura
+   * una flor en el suelo, así que el piso sigue cubriéndose durante la visita.
    */
+  past: number;
+  /** Segundos simulados en detalle antes de mostrar la escena: al entrar ya está viva. */
   prewarm: number;
   wind: WindParams;
   flower: FlowerParams;
@@ -33,11 +34,12 @@ export interface WorldParams {
 export const defaultWorld: WorldParams = {
   seed: 20261208,
   capacity: 800,
-  carpetCapacity: 12000,
+  carpetCapacity: 26000,
   dt: 1 / 120,
-  dropRate: 0.5,
+  dropRate: 0.8,
   gustBoost: 9,
-  prewarm: 1500,
+  past: 4500,
+  prewarm: 240,
   wind: defaultWind,
   flower: defaultFlowerParams,
 };
@@ -55,6 +57,7 @@ export class World {
     this.carpet = new Carpet(params.carpetCapacity);
     this.flowers = new Flowers(params.capacity, params.flower, this.rng, this.carpet);
     this.time = this.pickStart();
+    this.layPast();
     // El pasado se simula con un paso más grueso: nadie lo vio en detalle.
     const coarse = params.dt * 3;
     const steps = Math.round(params.prewarm / coarse);
@@ -82,6 +85,43 @@ export class World {
       if (mean >= 1.2) break;
     }
     return best;
+  }
+
+  /**
+   * El pasado lejano no se simula flor por flor: se resume. Para cada tramo
+   * de ese pasado se apoyan tantas flores como habrían caído con el viento de
+   * ese momento, bajo el racimo del que salieron y corridas hacia donde
+   * soplaba. Ya están pegadas al piso, así que nadie las vio caer ni rodar.
+   */
+  private layPast(): void {
+    const p = this.params;
+    const f = p.flower;
+    const { tips, pos } = this.tree;
+    const rng = this.rng;
+    const bin = 5;
+    for (let age = p.past; age > f.freshTime; age -= bin) {
+      const t = this.time + p.prewarm - age;
+      // 1.18: a veces se sueltan dos o tres juntas.
+      const expected = this.rateAt(t) * bin * 1.18;
+      const n = Math.floor(expected) + (rng.next() < expected % 1 ? 1 : 0);
+      const h = headingAt(p.wind, t);
+      for (let k = 0; k < n; k++) {
+        const tip = tips[Math.floor(rng.next() * tips.length)];
+        const drift = 0.4 + Math.abs(rng.gauss()) * 0.9;
+        const a = h + rng.gauss() * 0.4;
+        const x = pos[tip * 3] + Math.cos(a) * drift + rng.gauss() * 0.45;
+        const z = pos[tip * 3 + 2] + Math.sin(a) * drift + rng.gauss() * 0.45;
+        const size = f.size * (1 + f.sizeJitter * (rng.next() * 2 - 1));
+        // Acostada hacia cualquier lado, con la boca algo levantada.
+        const az = rng.next() * Math.PI * 2;
+        const tilt = REST_TILT * (0.6 + 0.8 * rng.next());
+        const ax = Math.cos(tilt) * Math.cos(az), ay = Math.sin(tilt), azz = Math.cos(tilt) * Math.sin(az);
+        // Rotación que lleva el eje (0,1,0) a (ax, ay, azz).
+        const w = 1 + ay;
+        const l = 1 / Math.hypot(azz, -ax, w);
+        this.carpet.put(x, f.restHeight * (size / f.size), z, azz * l, 0, -ax * l, w * l, size, rng.next(), t + rng.next() * bin);
+      }
+    }
   }
 
   /** Flores por segundo que se desprenden en el instante t. */
