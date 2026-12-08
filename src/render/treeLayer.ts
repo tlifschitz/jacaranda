@@ -10,13 +10,19 @@ import { windGlsl, windUniforms } from './windGlsl';
 
 const barkVertex = /* glsl */ `
 attribute float aFlex;
+attribute vec3 aAxis;
 varying vec3 vNormal;
 varying vec3 vWorld;
+varying vec3 vRest;
+varying vec3 vAxis;
 ${windGlsl}
 void main() {
   vec3 world = position + sway(position, aFlex);
   vNormal = normal;
   vWorld = world;
+  // La corteza se calcula sobre la rama en reposo: no debe resbalar cuando se mece.
+  vRest = position;
+  vAxis = aAxis;
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
 
@@ -28,15 +34,45 @@ uniform vec3 uBounce;
 uniform vec3 uBark;
 varying vec3 vNormal;
 varying vec3 vWorld;
+varying vec3 vRest;
+varying vec3 vAxis;
 ${sunlightGlsl}
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float noise3(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y),
+    f.z);
+}
+// Relieve de la corteza: surcos largos a lo largo de la rama, cortados por
+// grietas más cortas. 0 en el fondo del surco, 1 en la cresta.
+float bark(vec3 p, vec3 axis) {
+  // Estira el ruido a lo largo de la rama.
+  vec3 q = p - axis * dot(p, axis) * 0.86;
+  float ridges = 1.0 - abs(2.0 * noise3(q * 46.0) - 1.0);
+  float plates = noise3(p * 13.0 + 7.0);
+  return ridges * 0.7 + plates * 0.3;
+}
 void main() {
   vec3 n = normalize(vNormal);
-  // Corteza: vetas a lo largo de la rama, apenas insinuadas.
-  float grain = hash(floor(vec2(atan(n.z, n.x) * 9.0, vWorld.y * 3.0)));
-  vec3 albedo = uBark * (0.8 + 0.4 * grain);
-  float direct = clamp(dot(n, uSunDir), 0.0, 1.0) * sunlight(vWorld + n * 0.03, 0.003, grain * 6.28);
-  vec3 ambient = mix(uBounce, uSky, n.y * 0.5 + 0.5) * 1.15;
+  vec3 axis = normalize(vAxis);
+  float h = bark(vRest, axis);
+  // El relieve desvía la normal: así los surcos toman luz y sombra de verdad.
+  // La pendiente sale de comparar con los píxeles vecinos, sin volver a calcular la corteza.
+  vec3 dpdx = dFdx(vRest), dpdy = dFdy(vRest);
+  vec3 r1 = cross(dpdy, n), r2 = cross(n, dpdx);
+  float det = dot(dpdx, r1);
+  vec3 slope = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  n = normalize(abs(det) * n - 0.0022 * slope);
+
+  vec3 albedo = uBark * mix(0.5, 1.2, smoothstep(0.25, 0.85, h));
+  // Algo de verdín en las partes que miran al cielo y cerca del suelo.
+  float moss = smoothstep(0.55, 0.8, noise3(vRest * 3.1)) * smoothstep(1.6, 0.2, vRest.y) * 0.35;
+  albedo = mix(albedo, vec3(0.2, 0.24, 0.13), moss);
+  float direct = clamp(dot(n, uSunDir), 0.0, 1.0) * sunlight(vWorld + n * 0.03, 0.003, h * 6.28);
+  vec3 ambient = mix(uBounce, uSky, n.y * 0.5 + 0.5) * 1.15 * mix(0.6, 1.0, h);
   gl_FragColor = vec4(albedo * (uSun * direct + ambient), 1.0);
   #include <colorspace_fragment>
 }`;
@@ -73,8 +109,6 @@ void main() {
   vLight = aMisc.w;
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
-
-const RADIAL = 6;
 
 /** Dibuja el árbol: ramas y racimos. Lee el esqueleto; no lo modifica. */
 export class TreeLayer {
@@ -123,39 +157,72 @@ export class TreeLayer {
   }
 }
 
-/** Un tubo por segmento; los anillos de cada nodo comparten orientación para que no haya quiebres. */
+/**
+ * Un tubo por segmento. Las ramas gruesas llevan más caras y más anillos que
+ * las ramitas, y el pie del tronco se abre en raíces que entran en la tierra.
+ */
 function buildBranches(tree: Tree): THREE.BufferGeometry {
-  const positions: number[] = [], normals: number[] = [], flex: number[] = [], index: number[] = [];
+  const positions: number[] = [], normals: number[] = [], flex: number[] = [], axes: number[] = [], index: number[] = [];
   const u = new THREE.Vector3(), v = new THREE.Vector3(), t = new THREE.Vector3();
-  const ref = new THREE.Vector3();
+  const ref = new THREE.Vector3(), c = new THREE.Vector3();
+  const pa = new THREE.Vector3(), pb = new THREE.Vector3(), ta = new THREE.Vector3(), tb = new THREE.Vector3();
 
-  const ring = (node: number, radius: number): number => {
+  const ring = (center: THREE.Vector3, tangent: THREE.Vector3, radius: number, bend: number, sides: number, trunk: boolean): number => {
     const start = positions.length / 3;
-    t.fromArray(tree.tangent, node * 3);
     ref.set(0, 0, 1);
-    if (Math.abs(t.z) > 0.9) ref.set(1, 0, 0);
-    u.crossVectors(t, ref).normalize();
-    v.crossVectors(t, u);
-    for (let i = 0; i < RADIAL; i++) {
-      const a = (i / RADIAL) * Math.PI * 2;
-      const c = Math.cos(a), s = Math.sin(a);
-      const nx = u.x * c + v.x * s, ny = u.y * c + v.y * s, nz = u.z * c + v.z * s;
-      positions.push(tree.pos[node * 3] + nx * radius, tree.pos[node * 3 + 1] + ny * radius, tree.pos[node * 3 + 2] + nz * radius);
+    if (Math.abs(tangent.z) > 0.9) ref.set(1, 0, 0);
+    u.crossVectors(tangent, ref).normalize();
+    v.crossVectors(tangent, u);
+    // Cerca del suelo el tronco se ensancha y se abre en raíces desiguales.
+    const foot = trunk ? Math.max(0, 1 - Math.max(center.y, -0.1) / 0.75) : 0;
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      const cs = Math.cos(a), sn = Math.sin(a);
+      const nx = u.x * cs + v.x * sn, ny = u.y * cs + v.y * sn, nz = u.z * cs + v.z * sn;
+      let r = radius;
+      if (trunk) {
+        const root = 0.5 + 0.5 * Math.cos(5 * a + 1.3 * Math.sin(2 * a + 0.7));
+        r *= 1 + foot * foot * (0.3 + 1.0 * root * root);
+        // El tronco no es un cilindro: tiene bultos suaves.
+        r *= 1 + 0.07 * Math.sin(3 * a + center.y * 4.1) + 0.04 * Math.sin(7 * a - center.y * 9.3);
+      }
+      positions.push(center.x + nx * r, center.y + ny * r, center.z + nz * r);
       normals.push(nx, ny, nz);
-      flex.push(tree.flex[node]);
+      flex.push(bend);
+      axes.push(tangent.x, tangent.y, tangent.z);
     }
     return start;
+  };
+  const join = (a: number, b: number, sides: number) => {
+    for (let k = 0; k < sides; k++) {
+      const k1 = (k + 1) % sides;
+      index.push(a + k, a + k1, b + k, a + k1, b + k1, b + k);
+    }
   };
 
   for (let i = 1; i < tree.count; i++) {
     const q = tree.parent[i];
-    const r = tree.radius[i];
+    const rb = tree.radius[i];
     // Cada rama nace ancha de su madre y se afina: las horquetas quedan llenas.
-    const a = ring(q, Math.min(tree.radius[q], r * 1.9));
-    const b = ring(i, r);
-    for (let k = 0; k < RADIAL; k++) {
-      const k1 = (k + 1) % RADIAL;
-      index.push(a + k, a + k1, b + k, a + k1, b + k1, b + k);
+    const ra = Math.min(tree.radius[q], rb * 1.9);
+    const thick = rb > 0.09;
+    const sides = thick ? 16 : rb > 0.035 ? 8 : 5;
+    const steps = thick ? 4 : 1;
+    pa.fromArray(tree.pos, q * 3); pb.fromArray(tree.pos, i * 3);
+    ta.fromArray(tree.tangent, q * 3); tb.fromArray(tree.tangent, i * 3);
+    let prev = -1;
+    // El primer tramo del tronco arranca bajo tierra.
+    const from = q === 0 ? -1 : 0;
+    for (let k = from; k <= steps; k++) {
+      const f = k / steps;
+      c.copy(pa).lerp(pb, Math.max(f, 0));
+      if (k < 0) c.addScaledVector(ta, -0.3);
+      t.copy(ta).lerp(tb, Math.max(f, 0)).normalize();
+      const r = ra + (rb - ra) * Math.max(f, 0);
+      const bend = tree.flex[q] + (tree.flex[i] - tree.flex[q]) * Math.max(f, 0);
+      const cur = ring(c, t, r, bend, sides, thick && c.y < 1.6);
+      if (prev >= 0) join(prev, cur, sides);
+      prev = cur;
     }
   }
 
@@ -163,6 +230,7 @@ function buildBranches(tree: Tree): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   g.setAttribute('aFlex', new THREE.Float32BufferAttribute(flex, 1));
+  g.setAttribute('aAxis', new THREE.Float32BufferAttribute(axes, 3));
   g.setIndex(index);
   return g;
 }
