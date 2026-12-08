@@ -78,15 +78,15 @@ export const art = {
    * Sonido. Volúmenes de 0 a 1; tiempos en segundos. Todo es tenue: acompaña.
    */
   sound: {
-    volume: 1,
-    /** El aire, grave. */
-    air: 0.5,
+    volume: 0.6,
+    /** El aire: un soplo, no un rugido. */
+    air: 0.22,
     /** El roce de la copa cuando pasa una ráfaga. */
-    rustle: 0.32,
+    rustle: 0.1,
     /** Pájaros lejanos: cada cuánto canta alguno (mínimo y máximo) y qué tan fuerte. */
-    birds: { every: [6, 24] as const, gain: 0.07 },
+    birds: { every: [6, 24] as const, gain: 0.05 },
     /** Un perro, muy de tanto en tanto. */
-    dog: { every: [110, 320] as const, gain: 0.09 },
+    dog: { every: [110, 320] as const, gain: 0.06 },
   },
 
   bench: { wood: 0x2f5e3c, legs: 0x2a2f2b, position: [-3.4, 0, 0.9] as const, heading: 0.55 },

@@ -7,8 +7,8 @@ import { gustAt, windAt } from '../sim/wind';
  * mismo viento que mueve las ramas y lleva las flores. Cuando una ráfaga
  * cruza la copa, se la oye en el mismo instante en que se la ve.
  *
- * Capas: el aire (grave, según el viento donde está parado quien mira), el
- * roce de la copa (más agudo, según la ráfaga sobre el árbol) y, muy de tanto
+ * Capas: el aire (un soplo medio, según el viento donde está parado quien
+ * mira), el roce de la copa (un susurro que asoma con la ráfaga) y, muy de tanto
  * en tanto, algo vivo a lo lejos: pájaros, un perro.
  *
  * Un navegador no deja sonar nada hasta que la persona hace un gesto. Se
@@ -99,31 +99,49 @@ export class Soundscape {
       return n;
     };
 
-    // El aire: grave y sordo.
+    // Un ruido parejo suena a lluvia. El viento respira: todo lo que es aire
+    // pasa por un vaivén lento e irregular, hecho de dos ondas que no coinciden.
+    const breath = ctx.createGain();
+    breath.gain.value = 0.7;
+    for (const [rate, depth] of [[0.11, 0.2], [0.29, 0.1]]) {
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = rate;
+      const amount = ctx.createGain();
+      amount.gain.value = depth;
+      lfo.connect(amount).connect(breath.gain);
+      lfo.start();
+    }
+    breath.connect(this.master);
+
+    // El aire: un soplo de tono medio. Sin graves profundos, que suenan a
+    // tormenta, y sin agudos, que suenan a llovizna.
+    const airLow = ctx.createBiquadFilter();
+    airLow.type = 'highpass';
+    airLow.frequency.value = 160;
     const airFilter = ctx.createBiquadFilter();
     airFilter.type = 'lowpass';
-    airFilter.frequency.value = 300;
-    airFilter.Q.value = 0.4;
+    airFilter.frequency.value = 420;
+    airFilter.Q.value = 0.7;
     const airSoft = ctx.createBiquadFilter();
     airSoft.type = 'lowpass';
-    airSoft.frequency.value = 900;
+    airSoft.frequency.value = 1100;
     const airGain = ctx.createGain();
     airGain.gain.value = 0;
-    source().connect(airFilter).connect(airSoft).connect(airGain).connect(this.master);
+    source().connect(airLow).connect(airFilter).connect(airSoft).connect(airGain).connect(breath);
     this.air = { gain: airGain, filter: airFilter };
 
-    // El roce de la copa: una banda más aguda, que se abre cuando sopla.
+    // El roce de la copa: apenas un susurro en una banda media, que asoma solo con la ráfaga.
     const band = ctx.createBiquadFilter();
     band.type = 'bandpass';
-    band.frequency.value = 2800;
-    band.Q.value = 0.5;
+    band.frequency.value = 1000;
+    band.Q.value = 0.9;
     const high = ctx.createBiquadFilter();
-    high.type = 'highpass';
-    high.frequency.value = 1200;
+    high.type = 'lowpass';
+    high.frequency.value = 2200;
     const rustleGain = ctx.createGain();
     rustleGain.gain.value = 0;
     const pan = ctx.createStereoPanner();
-    source().connect(band).connect(high).connect(rustleGain).connect(pan).connect(this.master);
+    source().connect(band).connect(high).connect(rustleGain).connect(pan).connect(breath);
     this.rustle = { gain: rustleGain, filter: band, pan };
 
     // Lo lejano: apagado y con un eco corto, que es lo que lo pone lejos.
@@ -157,12 +175,12 @@ export class Soundscape {
     const [x, y, z] = this.listener;
     windAt(wind, x, y, z, t, this.out);
     const speed = Math.min(1.5, Math.hypot(this.out[0], this.out[2]) / 2.5);
-    this.air.gain.gain.setTargetAtTime(s.air * (0.12 + Math.pow(speed, 1.3)), now, 0.35);
-    this.air.filter.frequency.setTargetAtTime(220 + 420 * speed, now, 0.35);
+    this.air.gain.gain.setTargetAtTime(s.air * (0.1 + Math.pow(speed, 1.3)), now, 0.6);
+    this.air.filter.frequency.setTargetAtTime(380 + 320 * speed, now, 0.6);
 
     const gust = Math.min(1.6, gustAt(wind, 0, 0, t));
-    this.rustle.gain.gain.setTargetAtTime(s.rustle * (0.04 + Math.pow(gust, 1.2)), now, 0.25);
-    this.rustle.filter.frequency.setTargetAtTime(2500 + 1500 * gust, now, 0.25);
+    this.rustle.gain.gain.setTargetAtTime(s.rustle * Math.pow(gust, 1.5), now, 0.5);
+    this.rustle.filter.frequency.setTargetAtTime(900 + 500 * gust, now, 0.5);
     // La ráfaga cruza la copa de un lado al otro.
     const across = gustAt(wind, 3, 0, t) - gustAt(wind, -3, 0, t);
     this.rustle.pan.pan.setTargetAtTime(Math.max(-0.6, Math.min(0.6, across * 1.5)), now, 0.3);
