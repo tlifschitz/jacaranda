@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Art } from '../art/direction';
+import { heightAt } from '../sim/ground';
 import { Sun, depthFragment, sunlightGlsl } from './sun';
 
 const vertex = /* glsl */ `
@@ -73,7 +74,7 @@ export function createBench(art: Art, sun: Sun): THREE.Mesh {
     geometry,
     new THREE.ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, uniforms: { ...sun.uniforms } }),
   );
-  mesh.position.set(...b.position);
+  mesh.position.set(b.position[0], b.position[1] + heightAt(b.position[0], b.position[2]), b.position[2]);
   mesh.rotation.y = b.heading;
   mesh.updateMatrixWorld();
   sun.addCaster(

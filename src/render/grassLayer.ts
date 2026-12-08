@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Art } from '../art/direction';
-import { pathAt, roughnessAt } from '../sim/ground';
+import { groundGlsl, pathAt, roughnessAt } from '../sim/ground';
 import { Rng } from '../sim/rng';
 import type { WindParams } from '../sim/wind';
 import { Sun, sunlightGlsl } from './sun';
@@ -16,6 +16,7 @@ uniform vec3 uSun;
 uniform vec3 uSky;
 ${windGlsl}
 ${sunlightGlsl}
+${groundGlsl}
 void main() {
   float seed = aTuft.w;
   float a = seed * 6.2832;
@@ -23,7 +24,7 @@ void main() {
   // position.y va de 0 en la base a 1 en la punta de cada brizna.
   vec3 p = vec3(position.x * cs - position.z * sn, position.y, position.x * sn + position.z * cs);
   p.xz *= 0.6 + 0.8 * fract(seed * 7.3);
-  vec3 base = vec3(aTuft.x, 0.0, aTuft.y);
+  vec3 base = vec3(aTuft.x, groundHeight(aTuft.xy), aTuft.y);
   vec3 world = base + vec3(p.x, p.y * aTuft.z, p.z);
   // El viento peina las puntas; la base no se mueve.
   vec3 w = windAt(base + vec3(0.0, 0.3, 0.0), uTime);

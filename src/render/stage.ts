@@ -1,4 +1,4 @@
-import { groundGlsl } from '../sim/ground';
+import { groundGlsl, heightAt } from '../sim/ground';
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import type { Art } from '../art/direction';
@@ -17,6 +17,47 @@ void main() {
   vWorld = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
+
+// El suelo toma su altura del relieve, vértice por vértice.
+const groundVertex = /* glsl */ `
+varying vec3 vWorld;
+varying vec3 vNormal;
+${groundGlsl}
+void main() {
+  vec2 p = position.xz;
+  float here = groundHeight(p);
+  vWorld = vec3(p.x, here, p.y);
+  // La pendiente se calcula acá y se interpola: por píxel sale caro.
+  float e = 0.2;
+  vNormal = normalize(vec3(here - groundHeight(p + vec2(e, 0.0)), e, here - groundHeight(p + vec2(0.0, e))));
+  gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+}`;
+
+/** Una grilla que cubre el parque, fina cerca del árbol y cada vez más abierta hacia afuera. */
+function groundGrid(half: number, steps: number): THREE.BufferGeometry {
+  const at = (i: number) => {
+    const u = (i / steps) * 2 - 1;
+    return half * u * u * u;
+  };
+  const positions = new Float32Array((steps + 1) * (steps + 1) * 3);
+  const index = new Uint32Array(steps * steps * 6);
+  for (let j = 0, k = 0; j <= steps; j++) {
+    for (let i = 0; i <= steps; i++, k += 3) {
+      positions[k] = at(i);
+      positions[k + 2] = at(j);
+    }
+  }
+  for (let j = 0, k = 0; j < steps; j++) {
+    for (let i = 0; i < steps; i++, k += 6) {
+      const a = j * (steps + 1) + i, b = a + 1, c = a + steps + 1, d = c + 1;
+      index.set([a, c, b, b, c, d], k);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  return geometry;
+}
 
 export interface StageOptions {
   /** Mirar sentado en el banco en vez de parado frente al árbol. */
@@ -132,6 +173,7 @@ uniform vec3 uSunDir;
 uniform vec3 uSun;
 uniform vec3 uSky;
 varying vec3 vWorld;
+varying vec3 vNormal;
 ${sunlightGlsl}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -157,7 +199,8 @@ void main() {
   c = mix(c, uPath * (0.9 + 0.2 * fine), onPath);
   // Sol moteado por la copa; el cielo llena las sombras.
   float sun = sunlight(vWorld, 0.0065, hash(p * 91.0) * 6.28);
-  c *= uSun * uSunDir.y * sun + uSky;
+  // Las lomas se leen por la luz: la ladera que mira al sol recibe más.
+  c *= uSun * max(dot(normalize(vNormal), uSunDir), 0.0) * sun + uSky;
   c = mix(c, uFar, smoothstep(12.0, 90.0, d));
   // El lago, a lo lejos y a la izquierda: una franja que refleja el cielo.
   vec2 l = (p - vec2(-50.0, -95.0)) / vec2(85.0, 32.0);
@@ -199,6 +242,10 @@ export class Stage {
       target.set(...cam.seated.target);
       body = art.bench.heading;
     }
+    // Quien mira está parado, o sentado, sobre el terreno.
+    const lift = heightAt(eye.x, eye.z);
+    eye.y += lift;
+    target.y += lift;
     this.gaze = new Gaze(this.camera, art, canvas, eye, target, options.seated ? cam.seated.up : cam.gaze.up);
     if (options.ownShadow) castViewerShadow(sun, eye, body, !!options.seated);
 
@@ -223,9 +270,9 @@ export class Stage {
       }),
     );
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2),
+      groundGrid(300, 300),
       new THREE.ShaderMaterial({
-        vertexShader: backdropVertex,
+        vertexShader: groundVertex,
         fragmentShader: groundFragment,
         uniforms: {
           uGrass: { value: new THREE.Color(art.ground.grass) },

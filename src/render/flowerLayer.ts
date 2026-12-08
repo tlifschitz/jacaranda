@@ -3,6 +3,7 @@ import type { Flowers } from '../sim/flowers';
 import type { Art } from '../art/direction';
 import type { Carpet } from '../sim/carpet';
 import { createCanopyFlowerGeometry, createFlowerGeometry } from './flowerGeometry';
+import { groundGlsl } from '../sim/ground';
 import { Sun, sunlightGlsl } from './sun';
 
 export const QUAT_ROTATE = /* glsl */ `
@@ -17,6 +18,7 @@ attribute vec4 aQuat;
 attribute vec4 aMisc;
 uniform float uTime;
 uniform float uLife;
+uniform float uRest;
 uniform vec3 uNear;
 varying vec3 vNormal;
 varying vec3 vView;
@@ -46,7 +48,10 @@ void main() {
   offset.y *= squash;
   offset.xz *= 1.0 + 0.12 * wilt;
   n.y /= squash;
-  vec3 world = vec3(aPos.x, aPos.y * squash * shrink, aPos.z) + offset;
+  // Baja lo que pierde de la altura a la que descansaba sobre el terreno. Esa
+  // altura se conoce sin consultar el relieve, que por vértice sale caro.
+  float sink = aMisc.z < 0.0 ? 0.0 : uRest * size * (1.0 - squash * shrink);
+  vec3 world = vec3(aPos.x, aPos.y - sink, aPos.z) + offset;
   vNormal = normalize(n);
   vView = cameraPosition - world;
   vAlong = aAlong;
@@ -121,11 +126,18 @@ attribute vec4 aMisc;
 uniform vec3 uSunDir;
 uniform float uTime;
 uniform float uLife;
+uniform float uRest;
 varying vec2 vUv;
 varying float vAlpha;
 ${sunlightGlsl}
+${groundGlsl}
 void main() {
-  float h = max(aPos.y, 0.0);
+  // En el suelo la altura sobre el terreno ya se sabe; el relieve solo se
+  // consulta para las pocas que están en el aire.
+  bool resting = aMisc.z >= 0.0;
+  float rest = uRest * aMisc.x;
+  float h = rest;
+  if (!resting) h = max(aPos.y - groundHeight(aPos.xz), 0.0);
   // La sombra cae donde la proyecta el sol y se difumina con la altura.
   vec2 base = aPos.xz - uSunDir.xz / max(uSunDir.y, 0.2) * h;
   float radius = aMisc.x * (0.75 + 2.2 * min(h, 2.0));
@@ -134,7 +146,10 @@ void main() {
   // A la sombra del árbol una flor casi no proyecta sombra propia.
   vAlpha *= 0.2 + 0.8 * sunlightQuick(vec3(base.x, 0.0, base.y));
   vUv = position.xz;
-  vec3 world = vec3(base.x + position.x * radius, 0.002, base.y + position.z * radius);
+  vec2 at = base + position.xz * radius;
+  float floorAt = aPos.y - rest;
+  if (!resting) floorAt = groundHeight(base);
+  vec3 world = vec3(at.x, floorAt + 0.004, at.y);
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
 
@@ -184,6 +199,8 @@ export class FlowerLayer {
 
   constructor(private flowers: Flowers, private carpet: Carpet, art: Art, sun: Sun, time: { value: number }, eye: THREE.Vector3) {
     const life = { value: flowers.params.groundLife };
+    // Altura a la que descansa una flor, como fracción de su tamaño.
+    const rest = { value: flowers.params.restHeight / flowers.params.size };
     // Dónde está parado quien mira y hasta qué distancia las flores del piso llevan más detalle.
     this.nearSpot = new THREE.Vector3(eye.x, eye.z, art.flower.nearDetail);
     const nearUniform = { value: this.nearSpot };
@@ -191,7 +208,7 @@ export class FlowerLayer {
       vertexShader: vertex,
       fragmentShader: flowerFragment,
       side: THREE.DoubleSide,
-      uniforms: { uTime: time, uLife: life, uNear: nearUniform, ...flowerUniforms(art, sun) },
+      uniforms: { uTime: time, uLife: life, uRest: rest, uNear: nearUniform, ...flowerUniforms(art, sun) },
     });
     const farMaterial = material.clone();
     farMaterial.defines = { HIDE_NEAR: 1 };
@@ -199,7 +216,7 @@ export class FlowerLayer {
     const shadowMaterial = new THREE.ShaderMaterial({
       vertexShader: shadowVertex,
       fragmentShader: shadowFragment,
-      uniforms: { ...sun.uniforms, uTime: time, uLife: life },
+      uniforms: { ...sun.uniforms, uTime: time, uLife: life, uRest: rest },
       transparent: true,
       depthWrite: false,
     });
