@@ -13,7 +13,12 @@
     <title>Jacaranda</title>
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #b9b2a6; }
-      canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+      canvas { display: block; position: fixed; top: 0; left: 0; width: 100%; height: 100%; touch-action: none; }
+      /* Abierta desde la pantalla de inicio, el teléfono le da a la página menos alto
+         que la pantalla y queda una franja vacía abajo: ahí se pide el alto entero. */
+      @media (display-mode: standalone), (display-mode: fullscreen) {
+        html, body, canvas, #intro { height: 100vh; }
+      }
       /* La entrada: la escena ya se mueve detrás de un velo, y un clic la abre con sonido. */
       #intro {
         position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;

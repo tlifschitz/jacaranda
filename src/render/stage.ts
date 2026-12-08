@@ -309,11 +309,14 @@ export class Stage {
 
     this.resize();
     window.addEventListener('resize', () => this.resize());
+    new ResizeObserver(() => this.resize()).observe(canvas);
   }
 
   private resize(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    // El tamaño es el del lienzo en pantalla, que no siempre es el de la ventana.
+    const canvas = this.renderer.domElement;
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     // Con la pantalla parada el campo se abre hacia arriba y abajo, para que a
