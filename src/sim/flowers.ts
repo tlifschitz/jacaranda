@@ -1,4 +1,5 @@
 import { Rng } from './rng';
+import type { Carpet } from './carpet';
 import { roughnessAt } from './ground';
 import { WindParams, groundWindBound, windAt } from './wind';
 
@@ -53,6 +54,8 @@ export interface FlowerParams {
   restitution: number;
   /** Segundos que una flor permanece en el suelo: se marchita y al final se deshace. */
   groundLife: number;
+  /** Segundos durante los que una flor caída sigue fresca: el viento puede moverla. Después se pega al piso. */
+  freshTime: number;
   /** Viento a ras del suelo (m/s) que hace falta para mover una flor fresca sobre tierra lisa. */
   dragThreshold: number;
 }
@@ -71,7 +74,8 @@ export const defaultFlowerParams: FlowerParams = {
   trimAngle: 0.6,
   restHeight: 0.008,
   restitution: 0.12,
-  groundLife: 1200,
+  groundLife: 5400,
+  freshTime: 150,
   dragThreshold: 0.4,
 };
 
@@ -115,6 +119,7 @@ export class Flowers {
     capacity: number,
     public params: FlowerParams,
     private rng: Rng,
+    private carpet: Carpet,
   ) {
     this.capacity = capacity;
     this.pos = new Float32Array(capacity * 3);
@@ -218,7 +223,7 @@ export class Flowers {
 
   /**
    * Las flores apoyadas duermen. En cada paso se revisa solo una parte: las que
-   * cumplieron su tiempo se deshacen, y las que una ráfaga alcanza a mover
+   * dejaron de ser frescas pasan a la alfombra, y las que una ráfaga alcanza a mover
    * despiertan y se deslizan hasta que el viento afloja o el pasto las frena.
    */
   private wake(dt: number, t: number, wind: WindParams): void {
@@ -232,8 +237,10 @@ export class Flowers {
       const i = this.cursor++ % this.count;
       if (this.state[i] !== FlowerState.Resting) continue;
       const i3 = i * 3, i4 = i * 4;
-      const age = (t - this.misc[i4 + 2]) / p.groundLife;
+      const age = (t - this.misc[i4 + 2]) / p.freshTime;
       if (age >= 1) {
+        // Ya no es una flor fresca: se pega al piso y pasa a la alfombra.
+        this.carpet.add(this.pos, this.quat, this.misc, i);
         this.release(i);
         continue;
       }
@@ -246,7 +253,7 @@ export class Flowers {
     }
   }
 
-  /** Viento necesario para mover la flor i donde está: más en el pasto, más si está marchita y pegada. */
+  /** Viento necesario para mover la flor i donde está: más en el pasto, y cada vez más a medida que se aplasta. */
   private holdAt(i: number, age: number): number {
     const rough = roughnessAt(this.pos[i * 3], this.pos[i * 3 + 2]);
     return this.params.dragThreshold * this.grip[i] * (0.75 + 0.75 * rough) * (1 + 2 * age);
@@ -258,7 +265,7 @@ export class Flowers {
     const w = this.w;
     windAt(wind, pos[i3], 0.02, pos[i3 + 2], t, w);
     const speed = Math.hypot(w[0], w[2]);
-    const age = (t - this.misc[i4 + 2]) / this.params.groundLife;
+    const age = (t - this.misc[i4 + 2]) / this.params.freshTime;
     const hold = this.holdAt(i, age);
 
     // El viento la empuja; el roce con el suelo la frena.

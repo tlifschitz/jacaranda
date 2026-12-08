@@ -177,7 +177,7 @@ export class Stage {
     );
     sky.renderOrder = -1;
 
-    this.flowers = new FlowerLayer(world.flowers, art, sun, this.time);
+    this.flowers = new FlowerLayer(world.flowers, world.carpet, art, sun, this.time);
     const treeLayer = new TreeLayer(tree, art, sun, world.params.wind, this.time);
     this.scene.add(sky, ground, treeLayer.object, createBench(art, sun), this.flowers.object);
 

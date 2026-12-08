@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Flowers } from '../sim/flowers';
 import type { Art } from '../art/direction';
-import { createFlowerGeometry } from './flowerGeometry';
+import type { Carpet } from '../sim/carpet';
+import { createCanopyFlowerGeometry, createFlowerGeometry } from './flowerGeometry';
 import { Sun, sunlightGlsl } from './sun';
 
 export const QUAT_ROTATE = /* glsl */ `
@@ -152,65 +153,88 @@ export function flowerUniforms(art: Art, sun: Sun) {
   };
 }
 
-/** Dibuja las flores leyendo directamente los arreglos de la simulación. */
+/**
+ * Dibuja las flores leyendo directamente los arreglos de la simulación.
+ *
+ * Las vivas (en el aire o recién caídas) usan la corola detallada y se envían
+ * a la placa en cada cuadro. Las de la alfombra usan la corola simplificada y
+ * solo se envían cuando entra una nueva: son muchas más y no se mueven.
+ */
 export class FlowerLayer {
   readonly object = new THREE.Group();
-  private material: THREE.ShaderMaterial;
-  private attributes: THREE.InstancedBufferAttribute[];
-  private geometries: THREE.InstancedBufferGeometry[] = [];
+  private live: { geometries: THREE.InstancedBufferGeometry[]; attributes: THREE.InstancedBufferAttribute[] };
+  private settled: { geometries: THREE.InstancedBufferGeometry[]; attributes: THREE.InstancedBufferAttribute[] };
+  private carpetVersion = -1;
+  private carpetHead = -1;
 
-  constructor(private flowers: Flowers, art: Art, sun: Sun, time: { value: number }) {
-    const life = flowers.params.groundLife;
-    const aPos = new THREE.InstancedBufferAttribute(flowers.pos, 3);
-    const aQuat = new THREE.InstancedBufferAttribute(flowers.quat, 4);
-    const aMisc = new THREE.InstancedBufferAttribute(flowers.misc, 4);
-    this.attributes = [aPos, aQuat, aMisc];
-    for (const a of this.attributes) a.setUsage(THREE.DynamicDrawUsage);
-
-    this.material = new THREE.ShaderMaterial({
+  constructor(private flowers: Flowers, private carpet: Carpet, art: Art, sun: Sun, time: { value: number }) {
+    const life = { value: flowers.params.groundLife };
+    const material = new THREE.ShaderMaterial({
       vertexShader: vertex,
       fragmentShader: flowerFragment,
       side: THREE.DoubleSide,
-      uniforms: { uTime: time, uLife: { value: life }, ...flowerUniforms(art, sun) },
+      uniforms: { uTime: time, uLife: life, ...flowerUniforms(art, sun) },
     });
+    const shadowMaterial = new THREE.ShaderMaterial({
+      vertexShader: shadowVertex,
+      fragmentShader: shadowFragment,
+      uniforms: { ...sun.uniforms, uTime: time, uLife: life },
+      transparent: true,
+      depthWrite: false,
+    });
+    const disc = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
 
-    const bell = this.instanced(createFlowerGeometry());
-    bell.setAttribute('aPos', aPos);
-    bell.setAttribute('aQuat', aQuat);
-    bell.setAttribute('aMisc', aMisc);
-    const flowerMesh = new THREE.Mesh(bell, this.material);
-    flowerMesh.frustumCulled = false;
+    const build = (
+      source: { pos: Float32Array; quat: Float32Array; misc: Float32Array },
+      shape: THREE.BufferGeometry,
+      usage: THREE.Usage,
+    ) => {
+      const aPos = new THREE.InstancedBufferAttribute(source.pos, 3);
+      const aQuat = new THREE.InstancedBufferAttribute(source.quat, 4);
+      const aMisc = new THREE.InstancedBufferAttribute(source.misc, 4);
+      const attributes = [aPos, aQuat, aMisc];
+      for (const a of attributes) a.setUsage(usage);
+      const instanced = (g: THREE.BufferGeometry) => {
+        const out = new THREE.InstancedBufferGeometry();
+        out.index = g.index;
+        for (const name of Object.keys(g.attributes)) out.setAttribute(name, g.attributes[name]);
+        out.setAttribute('aPos', aPos);
+        out.setAttribute('aQuat', aQuat);
+        out.setAttribute('aMisc', aMisc);
+        out.instanceCount = 0;
+        return out;
+      };
+      const bells = instanced(shape);
+      const shadows = instanced(disc);
+      const shadowMesh = new THREE.Mesh(shadows, shadowMaterial);
+      const flowerMesh = new THREE.Mesh(bells, material);
+      shadowMesh.frustumCulled = flowerMesh.frustumCulled = false;
+      shadowMesh.renderOrder = 1;
+      flowerMesh.renderOrder = 2;
+      this.object.add(shadowMesh, flowerMesh);
+      return { geometries: [bells, shadows], attributes };
+    };
 
-    const disc = this.instanced(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2));
-    disc.setAttribute('aPos', aPos);
-    disc.setAttribute('aMisc', aMisc);
-    const shadowMesh = new THREE.Mesh(
-      disc,
-      new THREE.ShaderMaterial({
-        vertexShader: shadowVertex,
-        fragmentShader: shadowFragment,
-        uniforms: { ...sun.uniforms, uTime: time, uLife: { value: life } },
-        transparent: true,
-        depthWrite: false,
-      }),
-    );
-    shadowMesh.frustumCulled = false;
-    shadowMesh.renderOrder = 1;
-    flowerMesh.renderOrder = 2;
-
-    this.object.add(shadowMesh, flowerMesh);
-  }
-
-  private instanced(source: THREE.BufferGeometry): THREE.InstancedBufferGeometry {
-    const g = new THREE.InstancedBufferGeometry();
-    g.index = source.index;
-    for (const name of Object.keys(source.attributes)) g.setAttribute(name, source.attributes[name]);
-    this.geometries.push(g);
-    return g;
+    this.settled = build(carpet, createCanopyFlowerGeometry(), THREE.StaticDrawUsage);
+    this.live = build(flowers, createFlowerGeometry(), THREE.DynamicDrawUsage);
   }
 
   update(): void {
-    for (const g of this.geometries) g.instanceCount = this.flowers.count;
-    for (const a of this.attributes) a.needsUpdate = true;
+    for (const g of this.live.geometries) g.instanceCount = this.flowers.count;
+    for (const a of this.live.attributes) a.needsUpdate = true;
+
+    const c = this.carpet;
+    if (c.version === this.carpetVersion) return;
+    for (const g of this.settled.geometries) g.instanceCount = c.count;
+    // Solo viajan a la placa las entradas nuevas, salvo que el anillo haya dado la vuelta.
+    const from = this.carpetHead + 1;
+    const wrapped = this.carpetVersion < 0 || c.head < from;
+    for (const a of this.settled.attributes) {
+      a.clearUpdateRanges();
+      if (!wrapped) a.addUpdateRange(from * a.itemSize, (c.head - from + 1) * a.itemSize);
+      a.needsUpdate = true;
+    }
+    this.carpetVersion = c.version;
+    this.carpetHead = c.head;
   }
 }

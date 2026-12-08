@@ -1,3 +1,4 @@
+import { Carpet } from './carpet';
 import { Flowers, FlowerParams, defaultFlowerParams } from './flowers';
 import { Rng } from './rng';
 import type { Tree } from './tree';
@@ -9,14 +10,21 @@ import { WindParams, defaultWind, gustAt, windAt } from './wind';
  */
 export interface WorldParams {
   seed: number;
+  /** Lugar para flores vivas: en el aire o recién caídas. */
   capacity: number;
+  /** Lugar para flores ya pegadas al piso. */
+  carpetCapacity: number;
   /** Paso fijo de simulación, s. */
   dt: number;
   /** Flores por segundo en calma. */
   dropRate: number;
   /** Cuánto multiplica una ráfaga plena el desprendimiento. */
   gustBoost: number;
-  /** Segundos simulados antes de mostrar la escena: al entrar ya está viva. */
+  /**
+   * Segundos simulados antes de mostrar la escena: al entrar ya está viva. Es
+   * menos que lo que dura una flor en el suelo, así que la alfombra sigue
+   * creciendo durante la visita.
+   */
   prewarm: number;
   wind: WindParams;
   flower: FlowerParams;
@@ -24,17 +32,19 @@ export interface WorldParams {
 
 export const defaultWorld: WorldParams = {
   seed: 20261208,
-  capacity: 2000,
+  capacity: 800,
+  carpetCapacity: 12000,
   dt: 1 / 120,
   dropRate: 0.5,
   gustBoost: 9,
-  prewarm: 1300,
+  prewarm: 1500,
   wind: defaultWind,
   flower: defaultFlowerParams,
 };
 
 export class World {
   readonly flowers: Flowers;
+  readonly carpet: Carpet;
   time = 0;
   private rng: Rng;
   private acc = 0;
@@ -42,7 +52,8 @@ export class World {
 
   constructor(public params: WorldParams, private tree: Tree) {
     this.rng = new Rng(params.seed);
-    this.flowers = new Flowers(params.capacity, params.flower, this.rng);
+    this.carpet = new Carpet(params.carpetCapacity);
+    this.flowers = new Flowers(params.capacity, params.flower, this.rng, this.carpet);
     this.time = this.pickStart();
     // El pasado se simula con un paso más grueso: nadie lo vio en detalle.
     const coarse = params.dt * 3;
