@@ -79,11 +79,21 @@ export const art = {
     fov: 54,
     position: [1.4, 1.58, 5.6] as const,
     target: [-0.5, 2.25, 0] as const,
+    /**
+     * Punto de vista alternativo: sentado en el banco, con la cabeza vuelta
+     * hacia el árbol. seat está en metros sobre el banco (a lo largo, altura
+     * de los ojos, hacia adelante); target, en el mundo.
+     */
+    seated: { seat: [-0.3, 1.18, 0.0] as const, target: [0.2, 1.9, 0.9] as const, up: 1.0 },
     /** Cuánto mueve la mirada el puntero. Ángulos en radianes, distancias en metros. */
     gaze: {
       yaw: 0.16,
-      up: 0.2,
-      down: 0.1,
+      /** Hasta lo más alto de la copa. Sentado bajo el árbol hace falta más: ver seated.up. */
+      up: 0.7,
+      /** Hasta la alfombra, a un par de pasos. */
+      down: 0.6,
+      /** Parte del recorrido que se hace cerca del centro: poca, para que la mirada quieta siga quieta. */
+      ease: 0.3,
       /** Corrimiento lateral del punto de vista: da el paralaje. */
       shift: 0.07,
       /** Segundos de retraso con que la mirada sigue al puntero. */

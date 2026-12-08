@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { World } from '../sim/world';
 import type { Art } from '../art/direction';
 import type { Tree } from '../sim/tree';
-import { createBench } from './bench';
+import { castViewerShadow, createBench } from './bench';
 import { FlowerLayer } from './flowerLayer';
 import { Gaze } from './gaze';
 import { createGrass } from './grassLayer';
@@ -16,6 +16,13 @@ void main() {
   vWorld = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
+
+export interface StageOptions {
+  /** Mirar sentado en el banco en vez de parado frente al árbol. */
+  seated?: boolean;
+  /** Que quien mira proyecte su sombra en el suelo. */
+  ownShadow?: boolean;
+}
 
 /**
  * Cielo y lejanía, pintados: el resto del parque no se modela, se sugiere.
@@ -182,16 +189,28 @@ export class Stage {
   /** Tiempo de la simulación, compartido por todos los shaders. */
   private time = { value: 0 };
 
-  constructor(canvas: HTMLCanvasElement, private world: World, tree: Tree, art: Art) {
+  constructor(canvas: HTMLCanvasElement, private world: World, tree: Tree, art: Art, options: StageOptions = {}) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
     const cam = art.camera;
     this.camera = new THREE.PerspectiveCamera(cam.fov, 1, 0.05, 400);
-    this.gaze = new Gaze(this.camera, art, canvas);
-
     const sun = new Sun(art);
     this.sun = sun;
+
+    // Desde dónde se mira: de pie frente al árbol o sentado en el banco.
+    const eye = new THREE.Vector3(...cam.position);
+    const target = new THREE.Vector3(...cam.target);
+    let body = Math.atan2(target.x - eye.x, target.z - eye.z);
+    if (options.seated) {
+      const [along, height, forward] = cam.seated.seat;
+      eye.set(along, height, forward).applyAxisAngle(new THREE.Vector3(0, 1, 0), art.bench.heading);
+      eye.add(new THREE.Vector3(...art.bench.position));
+      target.set(...cam.seated.target);
+      body = art.bench.heading;
+    }
+    this.gaze = new Gaze(this.camera, art, canvas, eye, target, options.seated ? cam.seated.up : cam.gaze.up);
+    if (options.ownShadow) castViewerShadow(sun, eye, body, !!options.seated);
 
     const b = art.backdrop;
     const sky = new THREE.Mesh(

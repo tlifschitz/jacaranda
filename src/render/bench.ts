@@ -83,3 +83,30 @@ export function createBench(art: Art, sun: Sun): THREE.Mesh {
   );
   return mesh;
 }
+
+/**
+ * La sombra de quien mira. No hay cuerpo que dibujar: solo una silueta que el
+ * sol proyecta en el suelo, de pie o sentada. eye: dónde están los ojos;
+ * heading: hacia dónde apunta el cuerpo, en radianes alrededor de la vertical.
+ */
+export function castViewerShadow(sun: Sun, eye: THREE.Vector3, heading: number, seated: boolean): void {
+  const parts: THREE.BufferGeometry[] = [];
+  const add = (g: THREE.BufferGeometry, x: number, y: number, z: number) => parts.push(g.translate(x, y, z));
+  // Medidas desde los ojos hacia abajo; el cuerpo mira hacia +z.
+  add(new THREE.SphereGeometry(0.105, 12, 8), 0, 0.02, -0.06);
+  add(new THREE.CapsuleGeometry(0.16, 0.34, 4, 10).scale(1.25, 1, 0.75), 0, -0.47, -0.08);
+  if (seated) {
+    for (const x of [-0.1, 0.1]) {
+      add(new THREE.CapsuleGeometry(0.07, 0.34, 3, 8).rotateX(Math.PI / 2), x, -0.68, 0.16);
+      add(new THREE.CapsuleGeometry(0.055, 0.36, 3, 8), x, -0.93, 0.4);
+    }
+  } else {
+    for (const x of [-0.1, 0.1]) add(new THREE.CapsuleGeometry(0.075, 0.72, 3, 8), x, -1.14, -0.08);
+  }
+  const matrix = new THREE.Matrix4().makeRotationY(heading).setPosition(eye);
+  sun.addCaster(
+    mergeGeometries(parts),
+    new THREE.ShaderMaterial({ vertexShader: vertex, fragmentShader: depthFragment, side: THREE.DoubleSide }),
+    matrix,
+  );
+}

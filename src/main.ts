@@ -4,13 +4,18 @@ import { growTree } from './sim/tree';
 import { World, defaultWorld } from './sim/world';
 
 // Cada visita tiene su propia historia; ?seed=N permite volver a una en particular.
-const requested = Number(new URLSearchParams(location.search).get('seed'));
+const query = new URLSearchParams(location.search);
+const requested = Number(query.get('seed'));
 const seed = Number.isFinite(requested) && requested > 0 ? requested : (Math.random() * 2 ** 31) | 0;
 // El árbol es siempre el mismo; lo que cambia en cada visita es lo que le pasa.
 const loadStart = performance.now();
 const tree = growTree();
 const world = new World({ ...defaultWorld, seed }, tree);
-const stage = new Stage(document.getElementById('scene') as HTMLCanvasElement, world, tree, art);
+// Variantes en exploración: ?view=bench sienta al visitante en el banco; ?shadow=1 le da sombra propia.
+const stage = new Stage(document.getElementById('scene') as HTMLCanvasElement, world, tree, art, {
+  seated: query.get('view') === 'bench',
+  ownShadow: query.get('shadow') === '1',
+});
 
 const loadMs = performance.now() - loadStart;
 

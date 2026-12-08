@@ -23,10 +23,16 @@ export class Gaze {
   private still: boolean;
   private look = new THREE.Vector3();
 
-  constructor(private camera: THREE.PerspectiveCamera, private art: Art, element: HTMLElement) {
-    const c = art.camera;
-    this.basePos.set(...c.position);
-    const d = new THREE.Vector3(...c.target).sub(this.basePos).normalize();
+  constructor(
+    private camera: THREE.PerspectiveCamera,
+    private art: Art,
+    element: HTMLElement,
+    position: THREE.Vector3,
+    target: THREE.Vector3,
+    private up = art.camera.gaze.up,
+  ) {
+    this.basePos.copy(position);
+    const d = target.clone().sub(this.basePos).normalize();
     this.baseYaw = Math.atan2(d.x, -d.z);
     this.basePitch = Math.asin(d.y);
     this.right.set(Math.cos(this.baseYaw), 0, Math.sin(this.baseYaw));
@@ -58,14 +64,19 @@ export class Gaze {
     const t = this.clock;
 
     const sway = this.still ? 0 : 1;
-    const x = this.now.x, y = this.now.y;
+    const x = this.now.x;
+    // Cerca del centro la mirada casi no se mueve; hay que ir hacia el borde
+    // para levantar la vista hasta la copa o bajarla hasta el suelo.
+    const raw = this.now.y;
+    const y = raw * (g.ease + (1 - g.ease) * raw * raw);
     const yaw = this.baseYaw + x * g.yaw + sway * g.drift * (Math.sin(0.19 * t) + 0.5 * Math.sin(0.43 * t + 1.3));
     // Mirar hacia la copa cuesta menos que mirar al piso.
-    const pitch = this.basePitch + y * (y > 0 ? g.up : g.down) + sway * g.drift * 0.6 * Math.sin(0.27 * t + 0.7);
+    const tilt = this.basePitch + y * (y > 0 ? this.up : g.down) + sway * g.drift * 0.6 * Math.sin(0.27 * t + 0.7);
+    const pitch = Math.min(1.4, Math.max(-1.4, tilt));
 
     const p = this.camera.position;
     p.copy(this.basePos).addScaledVector(this.right, x * g.shift);
-    p.y += y * g.shift * 0.4 + sway * g.breath * Math.sin(1.05 * t);
+    p.y += raw * g.shift * 0.4 + sway * g.breath * Math.sin(1.05 * t);
 
     const cp = Math.cos(pitch);
     this.look.set(p.x + Math.sin(yaw) * cp, p.y + Math.sin(pitch), p.z - Math.cos(yaw) * cp);
