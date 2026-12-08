@@ -1,0 +1,197 @@
+import * as THREE from 'three';
+import type { Flowers } from '../sim/flowers';
+import type { Art } from '../art/direction';
+import { createFlowerGeometry } from './flowerGeometry';
+
+const QUAT_ROTATE = /* glsl */ `
+vec3 rotate(vec4 q, vec3 v) {
+  return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
+}`;
+
+const vertex = /* glsl */ `
+attribute float aAlong;
+attribute vec3 aPos;
+attribute vec4 aQuat;
+attribute vec4 aMisc;
+uniform float uTime;
+uniform float uWiltTime;
+varying vec3 vNormal;
+varying vec3 vView;
+varying float vAlong;
+varying float vSeed;
+varying float vAge;
+${QUAT_ROTATE}
+void main() {
+  float size = aMisc.x;
+  // Edad desde que tocó el suelo, 0..1. En el aire: 0.
+  float age = aMisc.z < 0.0 ? 0.0 : clamp((uTime - aMisc.z) / uWiltTime, 0.0, 1.0);
+  vec3 p = position;
+  // Al marchitarse la corola se aplasta y se encoge.
+  p.xz *= 1.0 - 0.25 * age;
+  p *= 1.0 - 0.2 * age;
+  vec3 world = aPos + rotate(aQuat, p * size);
+  vNormal = rotate(aQuat, normal);
+  vView = cameraPosition - world;
+  vAlong = aAlong;
+  vSeed = aMisc.y;
+  vAge = age;
+  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+}`;
+
+const fragment = /* glsl */ `
+uniform vec3 uSunDir;
+uniform vec3 uSun;
+uniform vec3 uSky;
+uniform vec3 uBounce;
+uniform vec3 uLobe;
+uniform vec3 uLobeAlt;
+uniform vec3 uTube;
+uniform vec3 uThroat;
+uniform vec3 uWilted;
+uniform float uTranslucency;
+varying vec3 vNormal;
+varying vec3 vView;
+varying float vAlong;
+varying float vSeed;
+varying float vAge;
+void main() {
+  vec3 n = normalize(vNormal);
+  bool inside = !gl_FrontFacing;
+  if (inside) n = -n;
+
+  // Color propio: tubo pálido, lóbulos violetas, garganta casi blanca.
+  vec3 lobe = mix(uLobe, uLobeAlt, vSeed);
+  vec3 albedo = mix(uTube, lobe, smoothstep(0.25, 0.85, vAlong));
+  if (inside) albedo = mix(uThroat, lobe, smoothstep(0.55, 1.0, vAlong));
+
+  // Marchitado: primero pierde saturación, después se oscurece hacia el pardo.
+  float fade = smoothstep(0.0, 0.6, vAge);
+  float brown = smoothstep(0.35, 1.0, vAge);
+  float grey = dot(albedo, vec3(0.3, 0.55, 0.15));
+  albedo = mix(albedo, mix(vec3(grey), albedo, 0.45), fade);
+  albedo = mix(albedo, uWilted * (0.75 + 0.5 * vSeed), brown);
+
+  float ndl = dot(n, uSunDir);
+  // Luz envolvente: un pétalo no tiene un terminador duro.
+  float direct = clamp(ndl * 0.7 + 0.3, 0.0, 1.0);
+  // Trasluz: el sol atraviesa la corola.
+  float through = clamp(-ndl, 0.0, 1.0) * uTranslucency * (1.0 - 0.6 * brown);
+  vec3 ambient = mix(uBounce, uSky, n.y * 0.5 + 0.5);
+
+  vec3 color = albedo * (uSun * direct + ambient);
+  color += albedo * albedo * uSun * through * 1.6;
+
+  // Borde apenas más claro: sugiere el espesor aterciopelado del pétalo.
+  float rim = pow(1.0 - abs(dot(n, normalize(vView))), 3.0);
+  color += albedo * uSky * rim * 0.25;
+
+  gl_FragColor = vec4(color, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+const shadowVertex = /* glsl */ `
+attribute vec3 aPos;
+attribute vec4 aMisc;
+uniform vec3 uSunDir;
+varying vec2 vUv;
+varying float vAlpha;
+void main() {
+  float h = max(aPos.y, 0.0);
+  // La sombra cae donde la proyecta el sol y se difumina con la altura.
+  vec2 base = aPos.xz - uSunDir.xz / max(uSunDir.y, 0.2) * h;
+  float radius = aMisc.x * (0.75 + 2.2 * min(h, 2.0));
+  vAlpha = aMisc.x > 0.0 ? 0.5 / (1.0 + 14.0 * h * h) : 0.0;
+  vUv = position.xz;
+  vec3 world = vec3(base.x + position.x * radius, 0.002, base.y + position.z * radius);
+  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+}`;
+
+const shadowFragment = /* glsl */ `
+varying vec2 vUv;
+varying float vAlpha;
+void main() {
+  float d = length(vUv);
+  float a = vAlpha * smoothstep(1.0, 0.2, d);
+  if (a < 0.004) discard;
+  gl_FragColor = vec4(0.12, 0.09, 0.12, a);
+}`;
+
+const linear = (hex: number) => new THREE.Color(hex);
+
+/** Dibuja las flores leyendo directamente los arreglos de la simulación. */
+export class FlowerLayer {
+  readonly object = new THREE.Group();
+  private material: THREE.ShaderMaterial;
+  private attributes: THREE.InstancedBufferAttribute[];
+  private geometries: THREE.InstancedBufferGeometry[] = [];
+
+  constructor(private flowers: Flowers, art: Art, sunDir: THREE.Vector3) {
+    const aPos = new THREE.InstancedBufferAttribute(flowers.pos, 3);
+    const aQuat = new THREE.InstancedBufferAttribute(flowers.quat, 4);
+    const aMisc = new THREE.InstancedBufferAttribute(flowers.misc, 4);
+    this.attributes = [aPos, aQuat, aMisc];
+    for (const a of this.attributes) a.setUsage(THREE.DynamicDrawUsage);
+
+    const f = art.flower;
+    this.material = new THREE.ShaderMaterial({
+      vertexShader: vertex,
+      fragmentShader: fragment,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uTime: { value: 0 },
+        uWiltTime: { value: f.wiltTime },
+        uSunDir: { value: sunDir },
+        uSun: { value: linear(art.sun.color).multiplyScalar(art.sun.intensity) },
+        uSky: { value: linear(art.sky.color).multiplyScalar(art.sky.intensity) },
+        uBounce: { value: linear(art.bounce.color).multiplyScalar(art.bounce.intensity) },
+        uLobe: { value: linear(f.lobe) },
+        uLobeAlt: { value: linear(f.lobeAlt) },
+        uTube: { value: linear(f.tube) },
+        uThroat: { value: linear(f.throat) },
+        uWilted: { value: linear(f.wilted) },
+        uTranslucency: { value: f.translucency },
+      },
+    });
+
+    const bell = this.instanced(createFlowerGeometry());
+    bell.setAttribute('aPos', aPos);
+    bell.setAttribute('aQuat', aQuat);
+    bell.setAttribute('aMisc', aMisc);
+    const flowerMesh = new THREE.Mesh(bell, this.material);
+    flowerMesh.frustumCulled = false;
+
+    const disc = this.instanced(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2));
+    disc.setAttribute('aPos', aPos);
+    disc.setAttribute('aMisc', aMisc);
+    const shadowMesh = new THREE.Mesh(
+      disc,
+      new THREE.ShaderMaterial({
+        vertexShader: shadowVertex,
+        fragmentShader: shadowFragment,
+        uniforms: { uSunDir: { value: sunDir } },
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    shadowMesh.frustumCulled = false;
+    shadowMesh.renderOrder = 1;
+    flowerMesh.renderOrder = 2;
+
+    this.object.add(shadowMesh, flowerMesh);
+  }
+
+  private instanced(source: THREE.BufferGeometry): THREE.InstancedBufferGeometry {
+    const g = new THREE.InstancedBufferGeometry();
+    g.index = source.index;
+    for (const name of Object.keys(source.attributes)) g.setAttribute(name, source.attributes[name]);
+    this.geometries.push(g);
+    return g;
+  }
+
+  update(time: number): void {
+    this.material.uniforms.uTime.value = time;
+    for (const g of this.geometries) g.instanceCount = this.flowers.count;
+    for (const a of this.attributes) a.needsUpdate = true;
+  }
+}

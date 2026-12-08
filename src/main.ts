@@ -1,0 +1,21 @@
+import { art } from './art/direction';
+import { Stage } from './render/stage';
+import { World, defaultWorld } from './sim/world';
+
+// Cada visita tiene su propia historia; ?seed=N permite volver a una en particular.
+const requested = Number(new URLSearchParams(location.search).get('seed'));
+const seed = Number.isFinite(requested) && requested > 0 ? requested : (Math.random() * 2 ** 31) | 0;
+const world = new World({ ...defaultWorld, seed });
+const stage = new Stage(document.getElementById('scene') as HTMLCanvasElement, world, art);
+
+let last = performance.now();
+function frame(now: number): void {
+  world.advance((now - last) / 1000);
+  last = now;
+  stage.render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// Solo para ajustar a mano desde la consola durante el desarrollo.
+if (import.meta.env.DEV) Object.assign(window, { world, art, seed });
