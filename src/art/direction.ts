@@ -81,9 +81,9 @@ export const art = {
     volume: 0.3,
     /**
      * Nivel del conjunto del viento. El libro usa 0,45, pero con los filtros
-     * del navegador eso sale casi inaudible (medido); esto es cuatro veces más.
+     * del navegador eso sale casi inaudible (medido); esto es casi el doble, ajustado de oído.
      */
-    wind: 1.8,
+    wind: 0.8,
     /** Viento de la escena (m/s, a la altura de la copa) que cuenta como viento pleno para el sonido. */
     fullWind: 3.2,
     /**
