@@ -39,12 +39,16 @@ void main() {
 }`;
 
 /**
- * Banco de plaza: listones de madera pintados de verde sobre dos patas
- * oscuras. No es un modelo detallado; alcanza con que se lo reconozca.
+ * Banco de plaza porteño: listones angostos de madera barnizada que siguen
+ * una sola curva, del borde del asiento que cae hacia adelante al respaldo
+ * que se echa hacia atrás, sobre dos costados de hierro oscuro. No es un
+ * modelo detallado; alcanza con que se lo reconozca.
  */
 export function createBench(art: Art, sun: Sun): THREE.Mesh {
   const b = art.bench;
   const parts: THREE.BufferGeometry[] = [];
+  // Una pieza recta: ancho (a lo largo del banco), espesor y fondo, girada
+  // alrededor del largo del banco y puesta en su lugar.
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number, tilt = 0) => {
     const g = new THREE.BoxGeometry(w, h, d);
     if (tilt) g.rotateX(tilt);
@@ -55,18 +59,40 @@ export function createBench(art: Art, sun: Sun): THREE.Mesh {
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     parts.push(g);
   };
+  // Una curva de perfil: pares (adelante, altura), vistos desde el costado.
+  const profile = (points: [number, number][]) =>
+    new THREE.CatmullRomCurve3(points.map(([z, y]) => new THREE.Vector3(0, y, z)));
+  // Una barra curva hecha de tramos rectos que siguen el perfil.
+  const bar = (curve: THREE.CatmullRomCurve3, steps: number, w: number, h: number, x: number, hex: number, drop = 0) => {
+    const length = curve.getLength() / steps;
+    for (let i = 0; i < steps; i++) {
+      const at = curve.getPointAt((i + 0.5) / steps), t = curve.getTangentAt((i + 0.5) / steps);
+      // Corrida hacia el lado de abajo y de atrás de la curva: el hierro queda tapado por la madera.
+      box(w, h, length * 1.15, x, at.y + drop * t.z, at.z - drop * t.y, hex, Math.atan2(-t.y, t.z));
+    }
+  };
 
   const L = b.seat.length;
-  // Asiento: cuatro listones.
-  for (let i = 0; i < 4; i++) box(L, 0.032, 0.09, 0, 0.44, -0.165 + i * 0.11, b.wood);
-  // Respaldo: tres listones, echado hacia atrás.
-  for (let i = 0; i < 3; i++) box(L, 0.09, 0.03, 0, 0.6 + i * 0.12, -0.25 - i * 0.03, b.wood, -0.22);
-  // Patas y soportes.
-  for (const x of [-0.72, 0.72]) {
-    box(0.06, 0.44, 0.07, x, 0.22, 0.16, b.legs);
-    box(0.06, 0.92, 0.07, x, 0.46, -0.24, b.legs, -0.1);
-    box(0.06, 0.05, 0.46, x, 0.4, -0.04, b.legs);
-    box(0.06, 0.04, 0.44, x, 0.63, -0.03, b.legs);
+  // El perfil del banco: labio del asiento, asiento, curva y respaldo.
+  const shape = profile([
+    [0.27, 0.385], [0.23, 0.435], [0.1, 0.445], [-0.08, 0.425], [-0.17, 0.44],
+    [-0.225, 0.52], [-0.27, 0.68], [-0.315, 0.84], [-0.36, 0.9],
+  ]);
+  const slats = 15;
+  for (let i = 0; i < slats; i++) {
+    const u = (i + 0.5) / slats;
+    const at = shape.getPointAt(u), t = shape.getTangentAt(u);
+    box(L, 0.022, 0.05, 0, at.y, at.z, b.wood, Math.atan2(-t.y, t.z));
+  }
+  // Costados de hierro: el soporte que sigue a los listones por debajo y dos patas curvas.
+  const front = profile([[0.2, 0.4], [0.17, 0.26], [0.2, 0.1], [0.27, 0]]);
+  const back = profile([[-0.14, 0.41], [-0.16, 0.26], [-0.22, 0.1], [-0.32, 0]]);
+  for (const x of [-L / 2 + 0.3, L / 2 - 0.3]) {
+    bar(shape, 14, 0.04, 0.03, x, b.legs, 0.026);
+    bar(front, 5, 0.04, 0.045, x, b.legs);
+    bar(back, 5, 0.04, 0.045, x, b.legs);
+    // Travesaño entre las patas.
+    box(0.03, 0.035, 0.36, x, 0.24, 0.005, b.legs);
   }
 
   const geometry = mergeGeometries(parts);

@@ -248,7 +248,9 @@ export class Stage {
       const [along, height, forward] = cam.seated.seat;
       eye.set(along, height, forward).applyAxisAngle(new THREE.Vector3(0, 1, 0), art.bench.heading);
       eye.add(new THREE.Vector3(...art.bench.position));
-      target.set(...cam.seated.target);
+      // El punto al que mira también se da respecto del banco: gira con él.
+      target.set(...cam.seated.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), art.bench.heading);
+      target.add(new THREE.Vector3(...art.bench.position));
       body = art.bench.heading;
     }
     // Quien mira está parado, o sentado, sobre el terreno.

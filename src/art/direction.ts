@@ -128,8 +128,9 @@ export const art = {
 
   /** Pasando el árbol, al borde izquierdo del sendero y paralelo a él, mirando hacia la derecha. */
   bench: {
-    wood: 0x2f5e3c,
-    legs: 0x2a2f2b,
+    /** Madera barnizada y hierro oscuro. */
+    wood: 0xb0652b,
+    legs: 0x22241f,
     position: [0.45, 0, -3.5] as const,
     heading: 1.514,
     /** El asiento, para que las flores caigan encima: largo, fondo y altura de su cara de arriba. */
@@ -143,12 +144,12 @@ export const art = {
     position: [1.4, 1.58, 5.6] as const,
     target: [-0.5, 2.25, 0] as const,
     /**
-     * Punto de vista alternativo: sentado en el banco, con la cabeza vuelta
-     * hacia el árbol. seat está en metros sobre el banco (a lo largo, altura
-     * de los ojos, hacia adelante); target, en el mundo. El campo es más
+     * Punto de vista alternativo: sentado en el banco, que da la espalda al
+     * árbol, con la cabeza vuelta hacia la copa. seat y target están en metros
+     * respecto del banco (a lo largo, altura, hacia adelante). El campo es más
      * abierto: bajo la copa tienen que entrar las ramas sobre la cabeza.
      */
-    seated: { seat: [-0.3, 1.18, 0.0] as const, target: [0.2, 1.9, 0.9] as const, up: 1.0, fov: 62 },
+    seated: { seat: [0.35, 1.2, 0.0] as const, target: [-3.0, 2.5, 1.7] as const, up: 1.0, fov: 62 },
     /** Cuánto mueve la mirada el puntero. Ángulos en radianes, distancias en metros. */
     gaze: {
       yaw: 0.16,
