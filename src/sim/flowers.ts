@@ -1,6 +1,6 @@
 import { Rng } from './rng';
 import type { Carpet } from './carpet';
-import { heightAt, roughnessAt } from './ground';
+import { roughnessAt, surfaceAt } from './ground';
 import { WindParams, groundWindBound, windAt } from './wind';
 
 /**
@@ -290,7 +290,16 @@ export class Flowers {
       quat[i4 + 2] = c * qz + rz * qw + rx * qy;
       quat[i4 + 3] = c * qw - rx * qx - rz * qz;
       const rest = this.params.restHeight * (size / this.params.size);
-      pos[i3 + 1] = heightAt(pos[i3], pos[i3 + 2]) + rest + size * 0.25 * Math.abs(Math.sin(this.phase[i3] + pos[i3] * 31 + pos[i3 + 2] * 27));
+      const under = surfaceAt(pos[i3], pos[i3 + 1], pos[i3 + 2]);
+      // Se le acabó el asiento del banco: vuelve a caer, con el impulso que traía.
+      if (under < pos[i3 + 1] - 0.1) {
+        this.sliding--;
+        this.state[i] = FlowerState.Falling;
+        this.misc[i4 + 2] = -1;
+        vel[i3 + 1] = 0;
+        return;
+      }
+      pos[i3 + 1] = under + rest + size * 0.25 * Math.abs(Math.sin(this.phase[i3] + pos[i3] * 31 + pos[i3 + 2] * 27));
     }
 
     if (speed < 0.7 * hold) {
@@ -400,7 +409,7 @@ export class Flowers {
 
       // Suelo: casi no rebota; pierde el impulso y se acuesta.
       // El terreno solo se consulta cuando la flor ya está baja.
-      const floor = pos[i3 + 1] > 1 ? 0 : heightAt(pos[i3], pos[i3 + 2]) + this.misc[i4] * 0.3;
+      const floor = pos[i3 + 1] > 1 ? 0 : surfaceAt(pos[i3], pos[i3 + 1], pos[i3 + 2]) + this.misc[i4] * 0.3;
       if (pos[i3 + 1] <= floor && vel[i3 + 1] < 0) {
         pos[i3 + 1] = floor;
         if (-vel[i3 + 1] * p.restitution > 0.2) {
@@ -477,7 +486,7 @@ export class Flowers {
     this.vel[i3 + 2] *= k;
     this.pos[i3] += this.vel[i3] * dt;
     this.pos[i3 + 2] += this.vel[i3 + 2] * dt;
-    const rest = heightAt(this.pos[i3], this.pos[i3 + 2]) + this.params.restHeight * (this.misc[i4] / this.params.size);
+    const rest = surfaceAt(this.pos[i3], this.pos[i3 + 1], this.pos[i3 + 2]) + this.params.restHeight * (this.misc[i4] / this.params.size);
     this.pos[i3 + 1] += (rest - this.pos[i3 + 1]) * e;
 
     if (u >= 1) {

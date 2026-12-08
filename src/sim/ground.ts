@@ -75,6 +75,41 @@ export function heightAt(x: number, z: number): number {
   return relief(x, z) - RELIEF_AT_TRUNK;
 }
 
+/** Una tabla horizontal sobre la que una flor puede quedar apoyada: el asiento del banco. */
+export interface Seat {
+  /** Centro, en el plano del suelo. */
+  x: number;
+  z: number;
+  /** Giro alrededor de la vertical, como el del banco. */
+  heading: number;
+  /** Largo y fondo de la tabla. */
+  length: number;
+  depth: number;
+  /** Altura de su cara de arriba sobre el terreno. */
+  height: number;
+}
+
+let seat: (Seat & { top: number; cos: number; sin: number }) | null = null;
+
+/** Pone el asiento del banco en el mundo. Sin llamarla, solo existe el terreno. */
+export function placeSeat(s: Seat | null): void {
+  seat = s && { ...s, top: heightAt(s.x, s.z) + s.height, cos: Math.cos(s.heading), sin: Math.sin(s.heading) };
+}
+
+/**
+ * Altura de lo que hay debajo de un punto: el asiento del banco si el punto
+ * está encima de él, y si no el terreno. Lo que está por debajo del asiento
+ * (una flor que rueda bajo el banco) sigue en el terreno.
+ */
+export function surfaceAt(x: number, y: number, z: number): number {
+  if (seat && y > seat.top - 0.1) {
+    const dx = x - seat.x, dz = z - seat.z;
+    const along = dx * seat.cos - dz * seat.sin, across = dx * seat.sin + dz * seat.cos;
+    if (Math.abs(along) < seat.length / 2 && Math.abs(across) < seat.depth / 2) return seat.top;
+  }
+  return heightAt(x, z);
+}
+
 /** Las mismas funciones para los shaders. Si se cambia arriba, se cambia acá. */
 export const groundGlsl = /* glsl */ `
 float groundCell(ivec2 i) {

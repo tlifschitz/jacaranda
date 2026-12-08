@@ -127,7 +127,14 @@ export const art = {
   },
 
   /** Pasando el árbol, al borde izquierdo del sendero y paralelo a él, mirando hacia la derecha. */
-  bench: { wood: 0x2f5e3c, legs: 0x2a2f2b, position: [0.45, 0, -3.5] as const, heading: 1.514 },
+  bench: {
+    wood: 0x2f5e3c,
+    legs: 0x2a2f2b,
+    position: [0.45, 0, -3.5] as const,
+    heading: 1.514,
+    /** El asiento, para que las flores caigan encima: largo, fondo y altura de su cara de arriba. */
+    seat: { length: 1.8, depth: 0.42, height: 0.456 },
+  },
 
   /** Bajo el borde de la copa, a la altura de los ojos, mirando hacia el tronco. */
   camera: {

@@ -56,7 +56,7 @@ export function createBench(art: Art, sun: Sun): THREE.Mesh {
     parts.push(g);
   };
 
-  const L = 1.8;
+  const L = b.seat.length;
   // Asiento: cuatro listones.
   for (let i = 0; i < 4; i++) box(L, 0.032, 0.09, 0, 0.44, -0.165 + i * 0.11, b.wood);
   // Respaldo: tres listones, echado hacia atrás.

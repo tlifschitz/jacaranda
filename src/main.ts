@@ -2,6 +2,7 @@ import { art } from './art/direction';
 import { Soundscape } from './audio/soundscape';
 import { Stage } from './render/stage';
 import { growTree } from './sim/tree';
+import { placeSeat } from './sim/ground';
 import { World, defaultWorld } from './sim/world';
 
 // Cada visita tiene su propia historia; ?seed=N permite volver a una en particular.
@@ -15,6 +16,8 @@ const tree = growTree();
 const fill = Number(query.get('fill'));
 const canopy = { ...defaultWorld.canopy };
 if (query.has('fill') && Number.isFinite(fill)) canopy.sidePanicles = Math.min(8, Math.max(0, Math.round(fill)));
+// El asiento del banco existe para las flores antes de que caiga la primera.
+placeSeat({ x: art.bench.position[0], z: art.bench.position[2], heading: art.bench.heading, ...art.bench.seat });
 const world = new World({ ...defaultWorld, seed, canopy }, tree);
 // Variantes en exploración: ?view=bench sienta al visitante en el banco; ?shadow=1 le da sombra propia.
 const stage = new Stage(document.getElementById('scene') as HTMLCanvasElement, world, tree, art, {

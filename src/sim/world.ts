@@ -1,6 +1,6 @@
 import { Canopy, CanopyParams, defaultCanopy } from './canopy';
 import { Carpet } from './carpet';
-import { heightAt } from './ground';
+import { surfaceAt } from './ground';
 import { Flowers, FlowerParams, REST_TILT, defaultFlowerParams } from './flowers';
 import { Rng } from './rng';
 import type { Tree } from './tree';
@@ -142,7 +142,7 @@ export class World {
         // Rotación que lleva el eje (0,1,0) a (ax, ay, azz).
         const w = 1 + ay;
         const l = 1 / Math.hypot(azz, -ax, w);
-        this.carpet.put(x, heightAt(x, z) + f.restHeight * (size / f.size), z, azz * l, 0, -ax * l, w * l, size, rng.next(), t);
+        this.carpet.put(x, surfaceAt(x, Infinity, z) + f.restHeight * (size / f.size), z, azz * l, 0, -ax * l, w * l, size, rng.next(), t);
       }
     }
   }
