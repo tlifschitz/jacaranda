@@ -2,7 +2,7 @@
 
 ## Documento de visión
 
-*Versión 0.3 --- Diciembre de 2026*
+*Versión 0.4 --- Diciembre de 2026*
 
 ### 1. Origen
 
@@ -34,6 +34,8 @@ La imagen permite identificar elementos concretos para la dirección artística:
 La perspectiva de la experiencia debería situarse dentro del parque, bajo los árboles, a la altura de los ojos de alguien que se detuvo a observar, y no necesariamente reproducir el punto de vista de Street View.
 
 Sería valioso regresar al lugar para registrar la caída de las flores, su geometría, la iluminación, los patrones de acumulación sobre el suelo y el sonido ambiente. Estos registros servirían como referencias para la simulación.
+
+En la experiencia el sendero no es el rosado de la captura sino uno de piedritas grises: sale de los pies de quien mira, pasa junto al tronco y se pierde hacia el horizonte rodeando la laguna. El suelo tampoco es plano: tiene lomas suaves, y la tierra asoma en manchones irregulares, agrupados en unas zonas y ausentes en otras.
 
 La escena es un parque, no una vereda ni una plaza. La captura es de mediodía; la experiencia busca en cambio la luz baja y cálida de la tarde, por lo que la referencia sirve para el lugar pero no para la iluminación.
 
@@ -75,11 +77,11 @@ La nostalgia debe surgir del reconocimiento de lo cotidiano:
 
 -   La luz cálida de una tarde de primavera.
 -   El pasto verde de noviembre, con manchones de tierra.
--   Un banco verde de plaza.
+-   Un banco de plaza como los de los parques porteños: listones de madera barnizada sobre costados de hierro.
 -   Las sombras de las ramas sobre el suelo.
 -   El violeta de las flores acumuladas.
--   El sonido distante de un colectivo.
--   Los pájaros y las conversaciones indistinguibles de quienes pasan.
+-   Los pájaros de la ciudad: el zorzal colorado, el hornero, el benteveo.
+-   El ladrido lejano de algún perro.
 
 No se busca una representación turística de Buenos Aires, sino una representación íntima, familiar y cotidiana.
 
@@ -99,11 +101,17 @@ No existe una manera correcta de utilizar Jacaranda.
 
 La experiencia no recompensa la actividad ni penaliza la quietud. El mundo continúa existiendo independientemente de quien lo observa.
 
+El tiempo pasa siempre. Si la pestaña queda oculta, al volver el paisaje refleja todo lo que ocurrió mientras nadie miraba: cayeron flores, otras se marchitaron, la copa quedó más rala.
+
 ### 7. Interacción natural
 
 La interacción debe ser intuitiva, sutil y preferentemente invisible.
 
 El movimiento del mouse podría modificar ligeramente la perspectiva, como cuando una persona mueve la cabeza para seguir una flor con la mirada.
+
+La mirada llega hasta lo más alto de la copa y hasta la alfombra a los propios pies. No se ve el cuerpo de quien mira, ni sus piernas ni su sombra.
+
+Además de estar de pie frente al árbol se puede mirar sentado en el banco. Es un punto de vista alternativo, no el de entrada.
 
 La presencia del visitante podría generar pequeñas perturbaciones en el ambiente, sin que estas resulten exageradas o artificiales.
 
@@ -132,6 +140,8 @@ La flor del jacarandá es una campana tubular de entre 2,5 y 5 cm, no un pétalo
 
 Las flores no deben caer como partículas idénticas ni seguir trayectorias repetitivas.
 
+Cada flor que cae es una de las que estaban en la copa, y cada flor de la copa cuelga de una rama: del tronco a los tallos finos, el árbol es una sola estructura. Se desprenden más de las ramas de afuera y de las más finas, que son las que más se mueven.
+
 El viento debe sentirse como un fenómeno continuo y espacialmente coherente. Un único campo de viento mueve las ramas, las flores en el aire y las flores en el suelo. Una misma ráfaga puede afectar a varias flores, pero cada una debe responder de manera ligeramente diferente.
 
 La belleza debe emerger de la interacción entre reglas físicas relativamente simples y una gran cantidad de acontecimientos individuales.
@@ -148,6 +158,8 @@ Las flores recién caídas conservan colores intensos. Las más antiguas pierden
 
 El suelo se convierte así en un registro visual de todo lo que ocurrió anteriormente.
 
+Lo que gana el suelo lo pierde la copa. Con las horas la copa se ve más rala y el piso más denso; unas ramas quedan casi peladas al lado de otras llenas, y recién mucho después vuelven a florecer. Las flores también se apoyan sobre lo que encuentran: caen sobre el asiento del banco y se quedan ahí.
+
 El tiempo no necesita representarse mediante un reloj. Puede observarse directamente en el paisaje.
 
 Idealmente, cada sesión debería producir una composición única, fruto de la historia particular de esa simulación.
@@ -162,17 +174,23 @@ La escena debe evitar la apariencia de una demostración tecnológica: movimient
 
 La naturaleza contiene irregularidades, silencios, pausas y acontecimientos inesperados. La simulación también debería contenerlos.
 
+El jacarandá florece antes de echar hojas: en noviembre la copa es violeta, sin follaje verde. La corteza es la del árbol adulto, gris parda y partida en placas chicas, con apenas algo de liquen.
+
+La fluidez es parte de la calma. Cada cuadro debe resolverse en no más de 16 milisegundos; ningún detalle vale lo que cuesta si la escena deja de moverse con suavidad.
+
 ### 11. Diseño sonoro
 
 El sonido debe formar parte del entorno y no funcionar como una banda sonora emocional impuesta.
 
-Podría construirse mediante distintas capas ambientales:
+Tiene que acompañar la escena y dar paz. Sus capas son:
 
--   Viento entre las ramas.
--   Pájaros característicos de Buenos Aires.
--   Tránsito distante.
--   Pasos sobre el sendero.
--   Murmullos ocasionales.
+-   Una brisa leve y variable, con sus ráfagas. Es el mismo viento que mueve las ramas y las flores: lo que se oye coincide con lo que se ve, y no debe sonar más intenso de lo que el árbol se mueve.
+-   Pájaros de Buenos Aires, en grabaciones reales.
+-   Algún ladrido lejano, muy de tanto en tanto.
+
+No hay autos, voces ni gente.
+
+El sonido aparece con el primer movimiento de quien mira, y no debe cargar a la máquina.
 
 Los sonidos deben aparecer con naturalidad, respetando los silencios y evitando secuencias repetitivas fácilmente reconocibles.
 
@@ -203,14 +221,16 @@ Decisiones tomadas para el primer prototipo:
 
 -   Un jacarandá generado por código, siempre el mismo árbol en cada visita.
 -   Suelo de parque ya poblado de flores al ingresar, con acumulación y marchitado.
--   Luz de tarde, sombras moteadas y un banco verde.
+-   Luz de tarde, sombras moteadas y un banco.
 -   Fondo lejano (árboles, lago, ciudad) sugerido, no modelado.
--   Sin sonido por ahora.
+-   Sin sonido al principio; se sumó cuando la escena ya se sostenía sola.
 -   Escena tridimensional en el navegador, con la simulación física separada de la dirección artística para que ambas evolucionen de manera independiente.
 
 El prototipo se validará mostrándolo a algunas personas sin explicación previa y observando cuánto tiempo se quedan mirando.
 
-Una vez alcanzado ese objetivo, se podrán incorporar progresivamente otros árboles, detalles urbanos, sonido ambiental y mecanismos de interacción.
+Una vez alcanzado ese objetivo, se podrán incorporar progresivamente otros árboles, detalles urbanos y mecanismos de interacción.
+
+Siguen pendientes la validación con personas y el regreso al lugar para registrar la caída real y ajustar la simulación contra ella.
 
 La arquitectura y las tecnologías utilizadas deberán estar al servicio de la experiencia. No constituyen por sí mismas la identidad del proyecto.
 
