@@ -1,12 +1,15 @@
 import { art } from './art/direction';
 import { Stage } from './render/stage';
+import { growTree } from './sim/tree';
 import { World, defaultWorld } from './sim/world';
 
 // Cada visita tiene su propia historia; ?seed=N permite volver a una en particular.
 const requested = Number(new URLSearchParams(location.search).get('seed'));
 const seed = Number.isFinite(requested) && requested > 0 ? requested : (Math.random() * 2 ** 31) | 0;
-const world = new World({ ...defaultWorld, seed });
-const stage = new Stage(document.getElementById('scene') as HTMLCanvasElement, world, art);
+// El árbol es siempre el mismo; lo que cambia en cada visita es lo que le pasa.
+const tree = growTree();
+const world = new World({ ...defaultWorld, seed }, tree);
+const stage = new Stage(document.getElementById('scene') as HTMLCanvasElement, world, tree, art);
 
 let last = performance.now();
 function frame(now: number): void {

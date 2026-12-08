@@ -8,3 +8,11 @@
   que una fresca (`holdAt` en `src/sim/flowers.ts`), pero una ráfaga fuerte
   todavía puede con ella. Falta un corte firme por edad y que el aplastado se
   vea: hoy la flor marchita se encoge, pero no queda chata contra el suelo.
+
+## Árbol
+
+- **Tronco.** Es un cilindro liso que termina en seco contra el suelo: faltan
+  el ensanche de las raíces y una corteza con relieve.
+- **Follaje.** El árbol no tiene hojas. El jacarandá florece con poco follaje,
+  pero algo de verde plumoso entre los racimos lo haría más reconocible.
+- **La copa no se vacía.** Las flores que caen no desaparecen de los racimos.

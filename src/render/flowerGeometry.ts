@@ -66,3 +66,30 @@ export function createFlowerGeometry(): THREE.BufferGeometry {
   g.computeVertexNormals();
   return g;
 }
+
+/** Versión mínima de la corola para los miles de flores de la copa, que se ven de lejos. */
+export function createCanopyFlowerGeometry(): THREE.BufferGeometry {
+  const profile: [number, number][] = [[0, 0.04], [0.55, 0.17], [1, 0.34]];
+  const segments = 5;
+  const positions: number[] = [], along: number[] = [], index: number[] = [];
+  for (let j = 0; j < profile.length; j++) {
+    const [t, r] = profile[j];
+    for (let i = 0; i < segments; i++) {
+      const th = (i / segments) * Math.PI * 2;
+      positions.push(r * Math.cos(th), (t < 0.8 ? t : 0.8 + (t - 0.8) * 0.6) - ORIGIN, r * Math.sin(th));
+      along.push(t);
+    }
+  }
+  for (let j = 0; j < profile.length - 1; j++) {
+    for (let i = 0; i < segments; i++) {
+      const a = j * segments + i, b = j * segments + ((i + 1) % segments);
+      index.push(a, a + segments, b, b, a + segments, b + segments);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('aAlong', new THREE.Float32BufferAttribute(along, 1));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}

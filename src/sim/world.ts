@@ -1,5 +1,6 @@
 import { Flowers, FlowerParams, defaultFlowerParams } from './flowers';
 import { Rng } from './rng';
+import type { Tree } from './tree';
 import { WindParams, defaultWind, gustAt, windAt } from './wind';
 
 /**
@@ -11,8 +12,6 @@ export interface WorldParams {
   capacity: number;
   /** Paso fijo de simulación, s. */
   dt: number;
-  /** Zona de desprendimiento (provisoria hasta que exista el árbol). */
-  canopy: { x: number; z: number; radius: number; yMin: number; yMax: number };
   /** Flores por segundo en calma. */
   dropRate: number;
   /** Cuánto multiplica una ráfaga plena el desprendimiento. */
@@ -27,7 +26,6 @@ export const defaultWorld: WorldParams = {
   seed: 20261208,
   capacity: 2000,
   dt: 1 / 120,
-  canopy: { x: 0, z: 0, radius: 4.2, yMin: 3.2, yMax: 6.5 },
   dropRate: 0.5,
   gustBoost: 9,
   prewarm: 1300,
@@ -42,7 +40,7 @@ export class World {
   private acc = 0;
   private push = [0, 0, 0];
 
-  constructor(public params: WorldParams = defaultWorld) {
+  constructor(public params: WorldParams, private tree: Tree) {
     this.rng = new Rng(params.seed);
     this.flowers = new Flowers(params.capacity, params.flower, this.rng);
     this.time = this.pickStart();
@@ -78,7 +76,7 @@ export class World {
   /** Flores por segundo que se desprenden en el instante t. */
   rateAt(t: number): number {
     const p = this.params;
-    const gust = gustAt(p.wind, p.canopy.x, p.canopy.z, t);
+    const gust = gustAt(p.wind, 0, 0, t);
     const mood = 0.5 + 0.5 * Math.sin(0.021 * t + 1.1) * Math.sin(0.0083 * t);
     return p.dropRate * (0.6 + 1.2 * mood * mood) * (1 + p.gustBoost * gust);
   }
@@ -108,27 +106,29 @@ export class World {
    */
   private shed(t: number, dt: number): void {
     const p = this.params;
-    const c = p.canopy;
     if (this.rng.next() >= this.rateAt(t) * dt) return;
 
     // A veces se sueltan varias juntas desde el mismo racimo.
     const n = this.rng.next() < 0.12 ? 2 + Math.floor(this.rng.next() * 2) : 1;
     // Se sueltan donde el viento sacude más: el frente de una ráfaga deja una
     // estela de flores a su paso en lugar de soltarlas parejo en toda la copa.
-    let x = 0, z = 0, best = -1;
+    const { tips, pos } = this.tree;
+    let x = 0, y = 0, z = 0, best = -1;
     for (let k = 0; k < 4; k++) {
-      const a = this.rng.next() * Math.PI * 2;
-      const r = c.radius * Math.sqrt(this.rng.next());
-      const cx = c.x + Math.cos(a) * r;
-      const cz = c.z + Math.sin(a) * r;
+      const tip = tips[Math.floor(this.rng.next() * tips.length)];
+      const cx = pos[tip * 3], cz = pos[tip * 3 + 2];
       const score = (0.08 + gustAt(p.wind, cx, cz, t)) * this.rng.next();
       if (score > best) {
         best = score;
         x = cx;
+        y = pos[tip * 3 + 1];
         z = cz;
       }
     }
-    const y = this.rng.range(c.yMin, c.yMax);
+    // En algún lugar del racimo que cuelga de esa punta.
+    x += this.rng.gauss() * 0.1;
+    y += this.rng.range(0, 0.3);
+    z += this.rng.gauss() * 0.1;
     // La rama que la suelta se estaba moviendo con el viento.
     windAt(p.wind, x, y, z, t, this.push);
     for (let k = 0; k < n; k++) {

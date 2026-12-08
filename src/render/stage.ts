@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import type { Art } from '../art/direction';
+import type { Tree } from '../sim/tree';
 import { FlowerLayer } from './flowerLayer';
+import { TreeLayer } from './treeLayer';
 
 const backdropVertex = /* glsl */ `
 varying vec3 vWorld;
@@ -63,8 +65,10 @@ export class Stage {
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private flowers: FlowerLayer;
+  /** Tiempo de la simulación, compartido por todos los shaders. */
+  private time = { value: 0 };
 
-  constructor(canvas: HTMLCanvasElement, private world: World, art: Art) {
+  constructor(canvas: HTMLCanvasElement, private world: World, tree: Tree, art: Art) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
@@ -106,8 +110,9 @@ export class Stage {
     );
     sky.renderOrder = -1;
 
-    this.flowers = new FlowerLayer(world.flowers, art, sunDir);
-    this.scene.add(sky, ground, this.flowers.object);
+    this.flowers = new FlowerLayer(world.flowers, art, sunDir, this.time);
+    const treeLayer = new TreeLayer(tree, art, sunDir, world.params.wind, this.time);
+    this.scene.add(sky, ground, treeLayer.object, this.flowers.object);
 
     this.resize();
     window.addEventListener('resize', () => this.resize());
@@ -122,7 +127,8 @@ export class Stage {
   }
 
   render(): void {
-    this.flowers.update(this.world.time);
+    this.time.value = this.world.time;
+    this.flowers.update();
     this.renderer.render(this.scene, this.camera);
   }
 }

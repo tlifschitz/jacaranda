@@ -26,6 +26,20 @@ export const art = {
     translucency: 0.7,
   },
 
-  camera: { fov: 42, position: [0.3, 1.58, 3.1] as const, target: [0, 1.2, -1.6] as const },
+  tree: {
+    /** Corteza gris parda, casi a contraluz. */
+    bark: 0x6e6055,
+    /** Cantidad aproximada de corolas en la copa. */
+    flowers: 28000,
+    /** Algo más grandes que las reales: de lejos, pocas flores grandes leen como muchas chicas. */
+    flowerSize: 0.058,
+    /** Ramas de hasta este radio (m) llevan racimos. */
+    floweringRadius: 0.016,
+    panicleLength: 0.36,
+    panicleWidth: 0.15,
+  },
+
+  /** Bajo el borde de la copa, a la altura de los ojos, mirando hacia el tronco. */
+  camera: { fov: 54, position: [1.4, 1.58, 5.6] as const, target: [-0.5, 2.25, 0] as const },
 };
 export type Art = typeof art;

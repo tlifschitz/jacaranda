@@ -3,7 +3,7 @@ import type { Flowers } from '../sim/flowers';
 import type { Art } from '../art/direction';
 import { createFlowerGeometry } from './flowerGeometry';
 
-const QUAT_ROTATE = /* glsl */ `
+export const QUAT_ROTATE = /* glsl */ `
 vec3 rotate(vec4 q, vec3 v) {
   return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
 }`;
@@ -41,7 +41,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
 
-const fragment = /* glsl */ `
+export const flowerFragment = /* glsl */ `
 uniform vec3 uSunDir;
 uniform vec3 uSun;
 uniform vec3 uSky;
@@ -125,6 +125,23 @@ void main() {
 
 const linear = (hex: number) => new THREE.Color(hex);
 
+/** Luz y color de una corola; los comparten las flores sueltas y las de la copa. */
+export function flowerUniforms(art: Art, sunDir: THREE.Vector3) {
+  const f = art.flower;
+  return {
+    uSunDir: { value: sunDir },
+    uSun: { value: linear(art.sun.color).multiplyScalar(art.sun.intensity) },
+    uSky: { value: linear(art.sky.color).multiplyScalar(art.sky.intensity) },
+    uBounce: { value: linear(art.bounce.color).multiplyScalar(art.bounce.intensity) },
+    uLobe: { value: linear(f.lobe) },
+    uLobeAlt: { value: linear(f.lobeAlt) },
+    uTube: { value: linear(f.tube) },
+    uThroat: { value: linear(f.throat) },
+    uWilted: { value: linear(f.wilted) },
+    uTranslucency: { value: f.translucency },
+  };
+}
+
 /** Dibuja las flores leyendo directamente los arreglos de la simulación. */
 export class FlowerLayer {
   readonly object = new THREE.Group();
@@ -132,7 +149,7 @@ export class FlowerLayer {
   private attributes: THREE.InstancedBufferAttribute[];
   private geometries: THREE.InstancedBufferGeometry[] = [];
 
-  constructor(private flowers: Flowers, art: Art, sunDir: THREE.Vector3) {
+  constructor(private flowers: Flowers, art: Art, sunDir: THREE.Vector3, time: { value: number }) {
     const life = flowers.params.groundLife;
     const aPos = new THREE.InstancedBufferAttribute(flowers.pos, 3);
     const aQuat = new THREE.InstancedBufferAttribute(flowers.quat, 4);
@@ -140,25 +157,11 @@ export class FlowerLayer {
     this.attributes = [aPos, aQuat, aMisc];
     for (const a of this.attributes) a.setUsage(THREE.DynamicDrawUsage);
 
-    const f = art.flower;
     this.material = new THREE.ShaderMaterial({
       vertexShader: vertex,
-      fragmentShader: fragment,
+      fragmentShader: flowerFragment,
       side: THREE.DoubleSide,
-      uniforms: {
-        uTime: { value: 0 },
-        uLife: { value: life },
-        uSunDir: { value: sunDir },
-        uSun: { value: linear(art.sun.color).multiplyScalar(art.sun.intensity) },
-        uSky: { value: linear(art.sky.color).multiplyScalar(art.sky.intensity) },
-        uBounce: { value: linear(art.bounce.color).multiplyScalar(art.bounce.intensity) },
-        uLobe: { value: linear(f.lobe) },
-        uLobeAlt: { value: linear(f.lobeAlt) },
-        uTube: { value: linear(f.tube) },
-        uThroat: { value: linear(f.throat) },
-        uWilted: { value: linear(f.wilted) },
-        uTranslucency: { value: f.translucency },
-      },
+      uniforms: { uTime: time, uLife: { value: life }, ...flowerUniforms(art, sunDir) },
     });
 
     const bell = this.instanced(createFlowerGeometry());
@@ -176,7 +179,7 @@ export class FlowerLayer {
       new THREE.ShaderMaterial({
         vertexShader: shadowVertex,
         fragmentShader: shadowFragment,
-        uniforms: { uSunDir: { value: sunDir }, uTime: this.material.uniforms.uTime, uLife: { value: life } },
+        uniforms: { uSunDir: { value: sunDir }, uTime: time, uLife: { value: life } },
         transparent: true,
         depthWrite: false,
       }),
@@ -196,8 +199,7 @@ export class FlowerLayer {
     return g;
   }
 
-  update(time: number): void {
-    this.material.uniforms.uTime.value = time;
+  update(): void {
     for (const g of this.geometries) g.instanceCount = this.flowers.count;
     for (const a of this.attributes) a.needsUpdate = true;
   }
