@@ -47,7 +47,6 @@ attribute vec3 aPos;
 attribute vec4 aQuat;
 attribute vec4 aMisc; // tamaño, semilla, flexibilidad, sombra propia
 attribute vec3 aAnchor;
-uniform vec3 uSunDir;
 varying vec3 vNormal;
 varying vec3 vView;
 varying float vAlong;
@@ -56,27 +55,22 @@ varying float vAge;
 varying float vLight;
 ${QUAT_ROTATE}
 ${windGlsl}
-#ifndef DEPTH_PASS
-${sunlightGlsl}
-#endif
 void main() {
   // La flor sigue a la punta de su rama y además tiembla por su cuenta.
   vec3 move = sway(aAnchor, aMisc.z);
   float ph = aMisc.y * 40.0;
   float s = length(windAt(aAnchor, uTime));
-  move += 0.006 * (0.4 + s) * vec3(sin(5.1 * uTime + ph), sin(4.3 * uTime + 1.7 * ph), sin(6.2 * uTime + 0.6 * ph));
+  // Lento y casi nulo en calma: un temblor rápido en flores de pocos píxeles se ve como un titileo.
+  move += 0.007 * s * vec3(sin(1.9 * uTime + ph), sin(1.6 * uTime + 1.7 * ph), sin(2.3 * uTime + 0.6 * ph));
   vec3 world = aPos + move + rotate(aQuat, position * aMisc.x);
   vNormal = rotate(aQuat, normal);
   vView = cameraPosition - world;
   vAlong = aAlong;
   vSeed = aMisc.y;
   vAge = 0.0;
-#ifdef DEPTH_PASS
-  vLight = 1.0;
-#else
-  // Las flores del interior de la copa quedan a la sombra de las de afuera.
-  vLight = 0.25 + 0.75 * sunlightQuick(aPos + move + uSunDir * 0.12);
-#endif
+  // Sombra propia de la copa: calculada una vez al armar el árbol, no cuadro a
+  // cuadro, para que las flores no titilen al mecerse.
+  vLight = aMisc.w;
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
 
@@ -100,7 +94,7 @@ export class TreeLayer {
     );
     bark.frustumCulled = false;
 
-    const flowers = buildCanopy(tree, art);
+    const flowers = buildCanopy(tree, art, sun.dir);
     const canopy = new THREE.Mesh(
       flowers,
       new THREE.ShaderMaterial({
@@ -174,7 +168,7 @@ function buildBranches(tree: Tree): THREE.BufferGeometry {
 }
 
 /** De cada punta sale una panícula: un racimo piramidal de corolas que miran hacia afuera. */
-function buildCanopy(tree: Tree, art: Art): THREE.InstancedBufferGeometry {
+function buildCanopy(tree: Tree, art: Art, sunDir: THREE.Vector3): THREE.InstancedBufferGeometry {
   const c = art.tree;
   const rng = new Rng(tree.count);
   // Florecen las puntas y también las ramitas finas que llevan a ellas.
@@ -187,8 +181,28 @@ function buildCanopy(tree: Tree, art: Art): THREE.InstancedBufferGeometry {
   const axis = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const dir = new THREE.Vector3(), q = new THREE.Quaternion(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
 
+  // Cuánto sol llega a cada racimo: lo tapan los racimos que tiene entre él y el sol.
+  const shade = new Float32Array(anchors.length);
+  for (let i = 0; i < anchors.length; i++) {
+    const a = anchors[i] * 3;
+    let blockers = 0;
+    for (let j = 0; j < anchors.length; j++) {
+      if (i === j) continue;
+      const b = anchors[j] * 3;
+      const dx = tree.pos[b] - tree.pos[a], dy = tree.pos[b + 1] - tree.pos[a + 1], dz = tree.pos[b + 2] - tree.pos[a + 2];
+      const along = dx * sunDir.x + dy * sunDir.y + dz * sunDir.z;
+      if (along <= 0.05) continue;
+      const off2 = dx * dx + dy * dy + dz * dz - along * along;
+      // Cuenta entero si está en el camino del sol, y de a poco menos hacia los costados.
+      blockers += Math.max(0, 1 - off2 / 0.16);
+    }
+    shade[i] = Math.exp(-0.55 * blockers);
+  }
+
   let k = 0;
+  let anchorIndex = -1;
   for (const tip of anchors) {
+    anchorIndex++;
     const tx = tree.pos[tip * 3], ty = tree.pos[tip * 3 + 1], tz = tree.pos[tip * 3 + 2];
     // La panícula sigue la rama y busca la luz.
     axis.fromArray(tree.tangent, tip * 3).addScaledVector(up, 0.7).normalize();
@@ -213,6 +227,9 @@ function buildCanopy(tree: Tree, art: Art): THREE.InstancedBufferGeometry {
       aMisc[k * 4] = c.flowerSize * rng.range(0.8, 1.2);
       aMisc[k * 4 + 1] = rng.next();
       aMisc[k * 4 + 2] = tree.flex[tip];
+      // Dentro del racimo, el lado que mira al sol queda más iluminado.
+      const facing = 0.5 + 0.5 * (side.x * sunDir.x + side.y * sunDir.y + side.z * sunDir.z);
+      aMisc[k * 4 + 3] = 0.22 + 0.78 * shade[anchorIndex] * (0.55 + 0.45 * facing);
       aAnchor[k * 3] = tx; aAnchor[k * 3 + 1] = ty; aAnchor[k * 3 + 2] = tz;
     }
   }

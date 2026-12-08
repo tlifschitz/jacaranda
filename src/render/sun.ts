@@ -22,12 +22,17 @@ float sunlight(vec3 world, float radius, float spin) {
   SUN_TAP(0.962, -0.195) SUN_TAP(0.473, -0.480) SUN_TAP(0.519, 0.767) SUN_TAP(0.185, -0.893)
   return lit * 0.125;
 }
-/** Una sola muestra: para las flores, que son miles y promedian entre sí. */
+/** Versión liviana para las flores sueltas: pocas muestras, pero graduales. */
 float sunlightQuick(vec3 world) {
   vec4 s = uShadowMatrix * vec4(world, 1.0);
   vec3 c = s.xyz * 0.5 + 0.5;
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
-  return step(c.z - 0.003, texture2D(uShadowMap, c.xy).r);
+  float z = c.z - 0.003;
+  float r = 0.004;
+  return 0.25 * (step(z, texture2D(uShadowMap, c.xy + vec2(r, 0.4 * r)).r) +
+                 step(z, texture2D(uShadowMap, c.xy + vec2(-0.4 * r, r)).r) +
+                 step(z, texture2D(uShadowMap, c.xy + vec2(-r, -0.4 * r)).r) +
+                 step(z, texture2D(uShadowMap, c.xy + vec2(0.4 * r, -r)).r));
 }`;
 
 export const depthFragment = /* glsl */ `void main() { gl_FragColor = vec4(1.0); }`;

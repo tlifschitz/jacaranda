@@ -47,8 +47,8 @@ vec3 sway(vec3 p, float flex) {
   d.y -= s * flex * flex * 0.025;
   // Temblor fino de las ramitas, más vivo en ráfaga.
   float ph = 1.3 * p.x + 1.7 * p.z + p.y;
-  d += flex * flex * 0.012 * (0.3 + s) *
-    vec3(sin(3.1 * uTime + ph), sin(2.3 * uTime + 1.3 * ph), sin(3.7 * uTime + 0.7 * ph));
+  d += flex * flex * 0.012 * (0.1 + s) *
+    vec3(sin(1.7 * uTime + ph), sin(1.3 * uTime + 1.3 * ph), sin(2.1 * uTime + 0.7 * ph));
   return d;
 }`;
 
