@@ -3,15 +3,29 @@
  * Colores en sRGB (hex); el renderer los pasa a lineal.
  */
 export const art = {
-  /** Sol bajo de tarde, algo a contraluz: las corolas se encienden al trasluz. */
-  sun: { azimuth: -2.2, elevation: 0.5, color: 0xffe2b8, intensity: 1.55 },
-  sky: { color: 0xa9c0de, intensity: 0.75 },
-  bounce: { color: 0x8f7a58, intensity: 0.35 },
+  /**
+   * Sol bajo de tarde, de costado y algo a contraluz: las corolas se encienden
+   * al trasluz y la sombra de la copa cruza el suelo que se ve.
+   */
+  sun: { azimuth: -3.0, elevation: 0.75, color: 0xffd9a6, intensity: 1.75 },
+  /** Luz del cielo: es la que llena las sombras, y por eso son azuladas. */
+  sky: { color: 0x9db8e2, intensity: 0.62 },
+  /** Luz que rebota del pasto. */
+  bounce: { color: 0x7f8a52, intensity: 0.3 },
 
-  /** Provisorio hasta el paso 5: cielo despejado de tarde. */
-  backdrop: { top: 0x4f86cf, horizon: 0xdce6ea },
+  backdrop: {
+    top: 0x4a82cc,
+    horizon: 0xd9e3e6,
+    /** Resplandor cálido alrededor del sol. */
+    glow: 0xffe9c4,
+    /** Arboleda del parque, cerca y lejos, y la ciudad apenas asomando. */
+    trees: 0x3f5a35,
+    treesFar: 0x7f9a93,
+    jacaranda: 0x8a78c4,
+    city: 0xb9c6cf,
+  },
   /** Pasto verde de noviembre con manchones de tierra; a lo lejos se funde con el aire. */
-  ground: { grass: 0x66783f, grassLight: 0x848f50, dirt: 0x8f8162, far: 0xdce6ea },
+  ground: { grass: 0x66783f, grassLight: 0x848f50, dirt: 0x8f8162, far: 0xa9b8a4 },
 
   flower: {
     /** Lóbulos: violeta azulado del jacarandá, no magenta. */
@@ -38,6 +52,8 @@ export const art = {
     panicleLength: 0.36,
     panicleWidth: 0.15,
   },
+
+  bench: { wood: 0x2f5e3c, legs: 0x2a2f2b, position: [-3.4, 0, 0.9] as const, heading: 0.55 },
 
   /** Bajo el borde de la copa, a la altura de los ojos, mirando hacia el tronco. */
   camera: { fov: 54, position: [1.4, 1.58, 5.6] as const, target: [-0.5, 2.25, 0] as const },

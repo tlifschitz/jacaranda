@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Flowers } from '../sim/flowers';
 import type { Art } from '../art/direction';
 import { createFlowerGeometry } from './flowerGeometry';
+import { Sun, sunlightGlsl } from './sun';
 
 export const QUAT_ROTATE = /* glsl */ `
 vec3 rotate(vec4 q, vec3 v) {
@@ -20,7 +21,9 @@ varying vec3 vView;
 varying float vAlong;
 varying float vSeed;
 varying float vAge;
+varying float vLight;
 ${QUAT_ROTATE}
+${sunlightGlsl}
 void main() {
   float size = aMisc.x;
   // Vida en el suelo, 0..1: fresca, marchita y al final deshecha. En el aire: 0.
@@ -38,6 +41,7 @@ void main() {
   vAlong = aAlong;
   vSeed = aMisc.y;
   vAge = wilt;
+  vLight = sunlightQuick(aPos);
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
 
@@ -57,6 +61,7 @@ varying vec3 vView;
 varying float vAlong;
 varying float vSeed;
 varying float vAge;
+varying float vLight;
 void main() {
   vec3 n = normalize(vNormal);
   bool inside = !gl_FrontFacing;
@@ -65,7 +70,12 @@ void main() {
   // Color propio: tubo pálido, lóbulos violetas, garganta casi blanca.
   vec3 lobe = mix(uLobe, uLobeAlt, vSeed);
   vec3 albedo = mix(uTube, lobe, smoothstep(0.25, 0.85, vAlong));
+#ifdef CANOPY
+  // De lejos la garganta clara chispea; en la copa se la apaga.
+  if (inside) albedo = mix(uThroat, lobe, 0.75);
+#else
   if (inside) albedo = mix(uThroat, lobe, smoothstep(0.55, 1.0, vAlong));
+#endif
 
   // Marchitado: primero pierde saturación, después se oscurece hacia el pardo.
   float fade = smoothstep(0.0, 0.6, vAge);
@@ -81,8 +91,8 @@ void main() {
   float through = clamp(-ndl, 0.0, 1.0) * uTranslucency * (1.0 - 0.6 * brown);
   vec3 ambient = mix(uBounce, uSky, n.y * 0.5 + 0.5);
 
-  vec3 color = albedo * (uSun * direct + ambient);
-  color += albedo * albedo * uSun * through * 1.6;
+  vec3 color = albedo * (uSun * direct * vLight + ambient);
+  color += albedo * albedo * uSun * through * vLight * 1.6;
 
   // Borde apenas más claro: sugiere el espesor aterciopelado del pétalo.
   float rim = pow(1.0 - abs(dot(n, normalize(vView))), 3.0);
@@ -101,6 +111,7 @@ uniform float uTime;
 uniform float uLife;
 varying vec2 vUv;
 varying float vAlpha;
+${sunlightGlsl}
 void main() {
   float h = max(aPos.y, 0.0);
   // La sombra cae donde la proyecta el sol y se difumina con la altura.
@@ -108,6 +119,8 @@ void main() {
   float radius = aMisc.x * (0.75 + 2.2 * min(h, 2.0));
   float age = aMisc.z < 0.0 ? 0.0 : clamp((uTime - aMisc.z) / uLife, 0.0, 1.0);
   vAlpha = aMisc.x > 0.0 ? 0.5 / (1.0 + 14.0 * h * h) * (1.0 - smoothstep(0.6, 0.95, age)) : 0.0;
+  // A la sombra del árbol una flor casi no proyecta sombra propia.
+  vAlpha *= 0.2 + 0.8 * sunlightQuick(vec3(base.x, 0.0, base.y));
   vUv = position.xz;
   vec3 world = vec3(base.x + position.x * radius, 0.002, base.y + position.z * radius);
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
@@ -126,13 +139,10 @@ void main() {
 const linear = (hex: number) => new THREE.Color(hex);
 
 /** Luz y color de una corola; los comparten las flores sueltas y las de la copa. */
-export function flowerUniforms(art: Art, sunDir: THREE.Vector3) {
+export function flowerUniforms(art: Art, sun: Sun) {
   const f = art.flower;
   return {
-    uSunDir: { value: sunDir },
-    uSun: { value: linear(art.sun.color).multiplyScalar(art.sun.intensity) },
-    uSky: { value: linear(art.sky.color).multiplyScalar(art.sky.intensity) },
-    uBounce: { value: linear(art.bounce.color).multiplyScalar(art.bounce.intensity) },
+    ...sun.uniforms,
     uLobe: { value: linear(f.lobe) },
     uLobeAlt: { value: linear(f.lobeAlt) },
     uTube: { value: linear(f.tube) },
@@ -149,7 +159,7 @@ export class FlowerLayer {
   private attributes: THREE.InstancedBufferAttribute[];
   private geometries: THREE.InstancedBufferGeometry[] = [];
 
-  constructor(private flowers: Flowers, art: Art, sunDir: THREE.Vector3, time: { value: number }) {
+  constructor(private flowers: Flowers, art: Art, sun: Sun, time: { value: number }) {
     const life = flowers.params.groundLife;
     const aPos = new THREE.InstancedBufferAttribute(flowers.pos, 3);
     const aQuat = new THREE.InstancedBufferAttribute(flowers.quat, 4);
@@ -161,7 +171,7 @@ export class FlowerLayer {
       vertexShader: vertex,
       fragmentShader: flowerFragment,
       side: THREE.DoubleSide,
-      uniforms: { uTime: time, uLife: { value: life }, ...flowerUniforms(art, sunDir) },
+      uniforms: { uTime: time, uLife: { value: life }, ...flowerUniforms(art, sun) },
     });
 
     const bell = this.instanced(createFlowerGeometry());
@@ -179,7 +189,7 @@ export class FlowerLayer {
       new THREE.ShaderMaterial({
         vertexShader: shadowVertex,
         fragmentShader: shadowFragment,
-        uniforms: { uSunDir: { value: sunDir }, uTime: time, uLife: { value: life } },
+        uniforms: { ...sun.uniforms, uTime: time, uLife: { value: life } },
         transparent: true,
         depthWrite: false,
       }),

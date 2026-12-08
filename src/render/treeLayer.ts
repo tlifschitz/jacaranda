@@ -5,6 +5,7 @@ import type { Tree } from '../sim/tree';
 import type { WindParams } from '../sim/wind';
 import { createCanopyFlowerGeometry } from './flowerGeometry';
 import { QUAT_ROTATE, flowerFragment, flowerUniforms } from './flowerLayer';
+import { Sun, depthFragment, sunlightGlsl } from './sun';
 import { windGlsl, windUniforms } from './windGlsl';
 
 const barkVertex = /* glsl */ `
@@ -27,13 +28,14 @@ uniform vec3 uBounce;
 uniform vec3 uBark;
 varying vec3 vNormal;
 varying vec3 vWorld;
+${sunlightGlsl}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void main() {
   vec3 n = normalize(vNormal);
   // Corteza: vetas a lo largo de la rama, apenas insinuadas.
   float grain = hash(floor(vec2(atan(n.z, n.x) * 9.0, vWorld.y * 3.0)));
   vec3 albedo = uBark * (0.8 + 0.4 * grain);
-  float direct = clamp(dot(n, uSunDir), 0.0, 1.0);
+  float direct = clamp(dot(n, uSunDir), 0.0, 1.0) * sunlight(vWorld + n * 0.03, 0.003, grain * 6.28);
   vec3 ambient = mix(uBounce, uSky, n.y * 0.5 + 0.5) * 1.15;
   gl_FragColor = vec4(albedo * (uSun * direct + ambient), 1.0);
   #include <colorspace_fragment>
@@ -45,13 +47,18 @@ attribute vec3 aPos;
 attribute vec4 aQuat;
 attribute vec4 aMisc; // tamaño, semilla, flexibilidad, sombra propia
 attribute vec3 aAnchor;
+uniform vec3 uSunDir;
 varying vec3 vNormal;
 varying vec3 vView;
 varying float vAlong;
 varying float vSeed;
 varying float vAge;
+varying float vLight;
 ${QUAT_ROTATE}
 ${windGlsl}
+#ifndef DEPTH_PASS
+${sunlightGlsl}
+#endif
 void main() {
   // La flor sigue a la punta de su rama y además tiembla por su cuenta.
   vec3 move = sway(aAnchor, aMisc.z);
@@ -64,6 +71,12 @@ void main() {
   vAlong = aAlong;
   vSeed = aMisc.y;
   vAge = 0.0;
+#ifdef DEPTH_PASS
+  vLight = 1.0;
+#else
+  // Las flores del interior de la copa quedan a la sombra de las de afuera.
+  vLight = 0.25 + 0.75 * sunlightQuick(aPos + move + uSunDir * 0.12);
+#endif
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
 
@@ -73,30 +86,44 @@ const RADIAL = 6;
 export class TreeLayer {
   readonly object = new THREE.Group();
 
-  constructor(tree: Tree, art: Art, sunDir: THREE.Vector3, wind: WindParams, time: { value: number }) {
+  constructor(tree: Tree, art: Art, sun: Sun, wind: WindParams, time: { value: number }) {
     const wu = windUniforms(wind, time);
-    const fu = flowerUniforms(art, sunDir);
 
+    const branches = buildBranches(tree);
     const bark = new THREE.Mesh(
-      buildBranches(tree),
+      branches,
       new THREE.ShaderMaterial({
         vertexShader: barkVertex,
         fragmentShader: barkFragment,
-        uniforms: { ...wu, uSunDir: fu.uSunDir, uSun: fu.uSun, uSky: fu.uSky, uBounce: fu.uBounce, uBark: { value: new THREE.Color(art.tree.bark) } },
+        uniforms: { ...wu, ...sun.uniforms, uBark: { value: new THREE.Color(art.tree.bark) } },
       }),
     );
     bark.frustumCulled = false;
 
+    const flowers = buildCanopy(tree, art);
     const canopy = new THREE.Mesh(
-      buildCanopy(tree, art),
+      flowers,
       new THREE.ShaderMaterial({
         vertexShader: canopyVertex,
         fragmentShader: flowerFragment,
         side: THREE.DoubleSide,
-        uniforms: { ...wu, ...fu },
+        defines: { CANOPY: 1 },
+        uniforms: { ...wu, ...flowerUniforms(art, sun) },
       }),
     );
     canopy.frustumCulled = false;
+
+    // Las mismas formas, con el mismo movimiento, vistas desde el sol.
+    const depth = (vertexShader: string) =>
+      new THREE.ShaderMaterial({
+        vertexShader,
+        fragmentShader: depthFragment,
+        side: THREE.DoubleSide,
+        defines: { DEPTH_PASS: 1 },
+        uniforms: { ...wu, uSunDir: sun.uniforms.uSunDir },
+      });
+    sun.addCaster(branches, depth(barkVertex));
+    sun.addCaster(flowers, depth(canopyVertex));
 
     this.object.add(bark, canopy);
   }

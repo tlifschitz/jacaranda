@@ -21,4 +21,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // Solo para ajustar a mano desde la consola durante el desarrollo.
-if (import.meta.env.DEV) Object.assign(window, { world, art, seed });
+if (import.meta.env.DEV) Object.assign(window, { world, art, seed, stage });
