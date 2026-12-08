@@ -54,7 +54,7 @@ export class Soundscape {
   private timers: number[] = [];
 
   constructor(private world: World, private art: Art) {
-    const events = ['pointermove', 'pointerdown', 'pointerup', 'keydown', 'touchend'] as const;
+    const events = ['pointermove', 'pointerdown', 'pointerup', 'click', 'keydown', 'touchend'] as const;
     const wake = () => {
       this.start();
       if (this.ctx?.state === 'running') for (const e of events) window.removeEventListener(e, wake);
@@ -68,6 +68,10 @@ export class Soundscape {
       if (document.hidden) void this.ctx.suspend();
       else void this.ctx.resume();
     });
+    // Se intenta sonar desde el arranque. El navegador solo lo permite si la
+    // persona ya le dio permiso al sitio o lo visita seguido; si no, el sonido
+    // queda esperando el primer clic, toque o tecla.
+    this.start();
   }
 
   get running(): boolean {
