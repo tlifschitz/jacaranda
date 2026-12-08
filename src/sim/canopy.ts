@@ -44,6 +44,9 @@ export const defaultCanopy: CanopyParams = {
 
 const NEVER = -1e6;
 
+/** Puntos con que se describe el eje curvo de cada racimo. */
+export const AXIS_POINTS = 5;
+
 /**
  * Las flores que todavía están en el árbol. Cada flor que cae sale de acá: deja
  * su lugar vacío en el racimo y, bastante después, un pimpollo nuevo lo ocupa.
@@ -60,7 +63,7 @@ export class Canopy {
   readonly quat: Float32Array;
   /** Punto del eje del racimo del que cuelga cada flor. */
   readonly stem: Float32Array;
-  /** Ejes de los racimos: seis números por eje (dónde nace y dónde termina) y a qué ramita pertenece. */
+  /** Ejes de los racimos: AXIS_POINTS puntos por eje, de donde nace a la punta, y a qué ramita pertenece. */
   readonly axes: number[] = [];
   readonly axisAnchor: number[] = [];
   /** Hacia dónde mira cada flor respecto del eje de su racimo. */
@@ -126,7 +129,13 @@ export class Canopy {
       const e2x = ay * e1z - az * e1y, e2y = az * e1x - ax * e1z, e2z = ax * e1y - ay * e1x;
       const length = c.panicleLength * rng.range(0.7, 1.3);
       const width = c.panicleWidth * rng.range(0.8, 1.25);
-      this.axes.push(tx, ty, tz, tx + ax * length, ty + ay * length, tz + az * length);
+      // El eje no es recto: se vence por el peso y se tuerce un poco hacia algún lado.
+      const b1 = rng.gauss() * 0.16 * length, b2 = rng.gauss() * 0.16 * length, droop = rng.range(0.1, 0.3) * length;
+      const cxb = e1x * b1 + e2x * b2, cyb = e1y * b1 + e2y * b2 - droop, czb = e1z * b1 + e2z * b2;
+      for (let m = 0; m < AXIS_POINTS; m++) {
+        const u = m / (AXIS_POINTS - 1), d = u * length, w = u * u;
+        this.axes.push(tx + ax * d + cxb * w, ty + ay * d + cyb * w, tz + az * d + czb * w);
+      }
       this.axisAnchor.push(index);
       for (let j = 0; j < top; j++, k++) {
         const s = rng.next();
@@ -135,10 +144,11 @@ export class Canopy {
         const r = width * (1 - 0.65 * s) * Math.sqrt(rng.next());
         const cs = Math.cos(a), sn = Math.sin(a);
         const sx = e1x * cs + e2x * sn, sy = e1y * cs + e2y * sn, sz = e1z * cs + e2z * sn;
-        this.pos[k * 3] = tx + ax * s * length + sx * r;
-        this.pos[k * 3 + 1] = ty + ay * s * length + sy * r;
-        this.pos[k * 3 + 2] = tz + az * s * length + sz * r;
-        this.stem[k * 3] = tx + ax * s * length; this.stem[k * 3 + 1] = ty + ay * s * length; this.stem[k * 3 + 2] = tz + az * s * length;
+        const qx = tx + ax * s * length + cxb * s * s, qy = ty + ay * s * length + cyb * s * s, qz = tz + az * s * length + czb * s * s;
+        this.pos[k * 3] = qx + sx * r;
+        this.pos[k * 3 + 1] = qy + sy * r;
+        this.pos[k * 3 + 2] = qz + sz * r;
+        this.stem[k * 3] = qx; this.stem[k * 3 + 1] = qy; this.stem[k * 3 + 2] = qz;
         this.side[k * 3] = sx; this.side[k * 3 + 1] = sy; this.side[k * 3 + 2] = sz;
         // Cada corola mira hacia afuera del racimo y algo hacia abajo.
         let dx = sx + ax * 0.35 + rng.gauss() * 0.3;
@@ -173,7 +183,12 @@ export class Canopy {
         ux *= l; uy *= l; uz *= l;
         const vx = gy * uz - gz * uy, vy = gz * ux - gx * uz, vz = gx * uy - gy * ux;
         const len = c.sideLength * extra.range(0.7, 1.3);
-        this.axes.push(bx, by, bz, bx + gx * len, by + gy * len, bz + gz * len);
+        const b1 = extra.gauss() * 0.16 * len, b2 = extra.gauss() * 0.16 * len, droop = extra.range(0.1, 0.3) * len;
+        const cxb = ux * b1 + vx * b2, cyb = uy * b1 + vy * b2 - droop, czb = uz * b1 + vz * b2;
+        for (let m = 0; m < AXIS_POINTS; m++) {
+          const t = m / (AXIS_POINTS - 1), d = t * len, w = t * t;
+          this.axes.push(bx + gx * d + cxb * w, by + gy * d + cyb * w, bz + gz * d + czb * w);
+        }
         this.axisAnchor.push(index);
         for (let j = 0; j < c.sideFlowers; j++, k++) {
           const s = extra.next();
@@ -181,10 +196,11 @@ export class Canopy {
           const r = c.sideWidth * (1 - 0.6 * s) * (0.35 + 0.65 * Math.sqrt(extra.next()));
           const cs = Math.cos(a), sn = Math.sin(a);
           const sx = ux * cs + vx * sn, sy = uy * cs + vy * sn, sz = uz * cs + vz * sn;
-          this.pos[k * 3] = bx + gx * s * len + sx * r;
-          this.pos[k * 3 + 1] = by + gy * s * len + sy * r;
-          this.pos[k * 3 + 2] = bz + gz * s * len + sz * r;
-          this.stem[k * 3] = bx + gx * s * len; this.stem[k * 3 + 1] = by + gy * s * len; this.stem[k * 3 + 2] = bz + gz * s * len;
+          const qx = bx + gx * s * len + cxb * s * s, qy = by + gy * s * len + cyb * s * s, qz = bz + gz * s * len + czb * s * s;
+          this.pos[k * 3] = qx + sx * r;
+          this.pos[k * 3 + 1] = qy + sy * r;
+          this.pos[k * 3 + 2] = qz + sz * r;
+          this.stem[k * 3] = qx; this.stem[k * 3 + 1] = qy; this.stem[k * 3 + 2] = qz;
           this.side[k * 3] = sx; this.side[k * 3 + 1] = sy; this.side[k * 3 + 2] = sz;
           let dx = sx + gx * 0.35 + extra.gauss() * 0.3;
           let dy = sy + gy * 0.35 - 0.45 + extra.gauss() * 0.3;

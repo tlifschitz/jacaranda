@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Art } from '../art/direction';
 import { Rng } from '../sim/rng';
-import type { Canopy } from '../sim/canopy';
+import { AXIS_POINTS, type Canopy } from '../sim/canopy';
 import type { Tree } from '../sim/tree';
 import type { WindParams } from '../sim/wind';
 import { createCanopyFlowerGeometry } from './flowerGeometry';
@@ -134,9 +134,9 @@ uniform vec3 uBounce;
 uniform vec3 uBark;
 varying float vLight;
 void main() {
-  // Tallitos apenas más verdes que la corteza: son brotes del año.
-  vec3 albedo = mix(uBark, vec3(0.16, 0.17, 0.1), 0.35) * 0.55;
-  gl_FragColor = vec4(albedo * (uSun * 0.45 * vLight + 0.5 * (uSky + uBounce)), 1.0);
+  // El mismo color de la corteza: son la continuación de las ramitas.
+  vec3 albedo = uBark * 0.5;
+  gl_FragColor = vec4(albedo * (uSun * 0.45 * vLight + 0.58 * (uSky + uBounce)), 1.0);
   #include <colorspace_fragment>
 }`;
 
@@ -272,6 +272,7 @@ export class TreeLayer {
       new THREE.ShaderMaterial({
         vertexShader: stalkVertex,
         fragmentShader: stalkFragment,
+        side: THREE.DoubleSide,
         uniforms: { ...wu, ...sun.uniforms, uBark: { value: new THREE.Color(art.tree.bark) } },
       }),
     );
@@ -430,29 +431,37 @@ function buildStalks(tree: Tree, canopy: Canopy, sunDir: THREE.Vector3): THREE.B
     misc.push(tree.flex[tip], 0.3 + 0.7 * shade[anchor]);
     return positions.length / 3 - 1;
   };
-  // Un prisma de tres caras entre dos puntos, más fino en la punta.
-  const stalk = (r0: number, r1: number) => {
-    d.subVectors(b, a).normalize();
-    u.crossVectors(d, Math.abs(d.y) > 0.9 ? alt : up).normalize();
-    v.crossVectors(d, u);
-    const start = positions.length / 3;
-    for (let i = 0; i < 3; i++) {
-      const th = (i / 3) * Math.PI * 2;
-      vertex(a, u, v, Math.cos(th) * r0, Math.sin(th) * r0);
-      vertex(b, u, v, Math.cos(th) * r1, Math.sin(th) * r1);
-    }
-    for (let i = 0; i < 3; i++) {
-      const p = start + i * 2, q = start + ((i + 1) % 3) * 2;
-      index.push(p, q, p + 1, q, q + 1, p + 1);
-    }
-  };
-
+  // Un tubo de tres caras que sigue la curva del eje y se afina hacia la punta.
   for (let i = 0; i < canopy.axisAnchor.length; i++) {
     anchor = canopy.axisAnchor[i];
-    a.fromArray(canopy.axes, i * 6);
-    b.fromArray(canopy.axes, i * 6 + 3);
-    stalk(0.006, 0.0025);
+    // Nace con algo menos que el grosor de la ramita que lo lleva.
+    const r0 = Math.min(0.009, tree.radius[canopy.anchors[anchor]] * 0.65);
+    let prev = -1;
+    for (let m = 0; m < AXIS_POINTS; m++) {
+      const at = (i * AXIS_POINTS + m) * 3;
+      a.fromArray(canopy.axes, at);
+      b.fromArray(canopy.axes, m < AXIS_POINTS - 1 ? at + 3 : at - 3);
+      d.subVectors(b, a).normalize();
+      u.crossVectors(d, Math.abs(d.y) > 0.9 ? alt : up).normalize();
+      // En el último punto la dirección está al revés: el marco tiene que girar para el mismo lado.
+      if (m === AXIS_POINTS - 1) u.negate();
+      v.crossVectors(d, u);
+      const r = r0 + (0.0025 - r0) * (m / (AXIS_POINTS - 1));
+      const start = positions.length / 3;
+      for (let k = 0; k < 3; k++) {
+        const th = (k / 3) * Math.PI * 2;
+        vertex(a, u, v, Math.cos(th) * r, Math.sin(th) * r);
+      }
+      if (prev >= 0) {
+        for (let k = 0; k < 3; k++) {
+          const k1 = (k + 1) % 3;
+          index.push(prev + k, prev + k1, start + k, prev + k1, start + k1, start + k);
+        }
+      }
+      prev = start;
+    }
   }
+
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   g.setAttribute('aAnchor', new THREE.Float32BufferAttribute(anchors, 3));
