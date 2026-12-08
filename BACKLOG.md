@@ -8,6 +8,13 @@
 - **Titileo en el borde de la sombra.** Las flores del suelo que quedan justo
   en el borde de la sombra del árbol titilan cuando la sombra se mece.
 
+- **Borde de la alfombra demasiado definido.** El colchón de flores termina
+  casi en una línea alrededor del árbol. Debería difuminarse: cada vez menos
+  flores, más raleadas, a medida que se aleja del tronco. La causa es que el
+  pasado resumido (`layPast` en `src/sim/world.ts`) corre cada flor una
+  distancia corta y muy pareja desde su racimo; falta una cola larga de
+  flores que el viento lleva lejos.
+
 ## Árbol
 
 - **Tronco.** Es un cilindro liso que termina en seco contra el suelo: faltan
