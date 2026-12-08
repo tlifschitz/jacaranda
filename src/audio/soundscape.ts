@@ -125,7 +125,7 @@ export class Soundscape {
     // --- Viento: escena completa de Farnell (wind4.pd) ---
     const white = source();
     const wind = ctx.createGain();
-    wind.gain.value = 0.45;
+    wind.gain.value = s.wind;
     wind.connect(this.master);
     const mix = {} as Record<Voice, GainNode>;
     for (const name of ['buildings', 'doorways', 'wires', 'leaves'] as const) {
