@@ -58,6 +58,11 @@ export class Canopy {
   readonly count: number;
   readonly pos: Float32Array;
   readonly quat: Float32Array;
+  /** Punto del eje del racimo del que cuelga cada flor. */
+  readonly stem: Float32Array;
+  /** Ejes de los racimos: seis números por eje (dónde nace y dónde termina) y a qué ramita pertenece. */
+  readonly axes: number[] = [];
+  readonly axisAnchor: number[] = [];
   /** Hacia dónde mira cada flor respecto del eje de su racimo. */
   readonly side: Float32Array;
   readonly size: Float32Array;
@@ -100,6 +105,7 @@ export class Canopy {
     this.pos = new Float32Array(n * 3);
     this.quat = new Float32Array(n * 4);
     this.side = new Float32Array(n * 3);
+    this.stem = new Float32Array(n * 3);
     this.size = new Float32Array(n);
     this.seed = new Float32Array(n);
     this.shed = new Float32Array(n).fill(NEVER);
@@ -120,6 +126,8 @@ export class Canopy {
       const e2x = ay * e1z - az * e1y, e2y = az * e1x - ax * e1z, e2z = ax * e1y - ay * e1x;
       const length = c.panicleLength * rng.range(0.7, 1.3);
       const width = c.panicleWidth * rng.range(0.8, 1.25);
+      this.axes.push(tx, ty, tz, tx + ax * length, ty + ay * length, tz + az * length);
+      this.axisAnchor.push(index);
       for (let j = 0; j < top; j++, k++) {
         const s = rng.next();
         const a = rng.next() * Math.PI * 2;
@@ -130,6 +138,7 @@ export class Canopy {
         this.pos[k * 3] = tx + ax * s * length + sx * r;
         this.pos[k * 3 + 1] = ty + ay * s * length + sy * r;
         this.pos[k * 3 + 2] = tz + az * s * length + sz * r;
+        this.stem[k * 3] = tx + ax * s * length; this.stem[k * 3 + 1] = ty + ay * s * length; this.stem[k * 3 + 2] = tz + az * s * length;
         this.side[k * 3] = sx; this.side[k * 3 + 1] = sy; this.side[k * 3 + 2] = sz;
         // Cada corola mira hacia afuera del racimo y algo hacia abajo.
         let dx = sx + ax * 0.35 + rng.gauss() * 0.3;
@@ -164,6 +173,8 @@ export class Canopy {
         ux *= l; uy *= l; uz *= l;
         const vx = gy * uz - gz * uy, vy = gz * ux - gx * uz, vz = gx * uy - gy * ux;
         const len = c.sideLength * extra.range(0.7, 1.3);
+        this.axes.push(bx, by, bz, bx + gx * len, by + gy * len, bz + gz * len);
+        this.axisAnchor.push(index);
         for (let j = 0; j < c.sideFlowers; j++, k++) {
           const s = extra.next();
           const a = extra.next() * Math.PI * 2;
@@ -173,6 +184,7 @@ export class Canopy {
           this.pos[k * 3] = bx + gx * s * len + sx * r;
           this.pos[k * 3 + 1] = by + gy * s * len + sy * r;
           this.pos[k * 3 + 2] = bz + gz * s * len + sz * r;
+          this.stem[k * 3] = bx + gx * s * len; this.stem[k * 3 + 1] = by + gy * s * len; this.stem[k * 3 + 2] = bz + gz * s * len;
           this.side[k * 3] = sx; this.side[k * 3 + 1] = sy; this.side[k * 3 + 2] = sz;
           let dx = sx + gx * 0.35 + extra.gauss() * 0.3;
           let dy = sy + gy * 0.35 - 0.45 + extra.gauss() * 0.3;

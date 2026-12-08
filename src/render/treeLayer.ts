@@ -115,6 +115,52 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
 }`;
 
+const stalkVertex = /* glsl */ `
+attribute vec3 aAnchor;
+attribute vec2 aMisc; // flexibilidad, sombra propia
+varying float vLight;
+${windGlsl}
+void main() {
+  // Se mece igual que las flores que sostiene.
+  vec3 world = position + sway(aAnchor, aMisc.x);
+  vLight = aMisc.y;
+  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+}`;
+
+const stalkFragment = /* glsl */ `
+uniform vec3 uSun;
+uniform vec3 uSky;
+uniform vec3 uBounce;
+uniform vec3 uBark;
+varying float vLight;
+void main() {
+  // Tallitos apenas más verdes que la corteza: son brotes del año.
+  vec3 albedo = mix(uBark, vec3(0.16, 0.17, 0.1), 0.35) * 0.55;
+  gl_FragColor = vec4(albedo * (uSun * 0.45 * vLight + 0.5 * (uSky + uBounce)), 1.0);
+  #include <colorspace_fragment>
+}`;
+
+const pedicelVertex = /* glsl */ `
+attribute vec3 aPos;
+attribute vec3 aStem;
+attribute vec4 aMisc; // tamaño, semilla, flexibilidad, sombra propia
+attribute vec3 aAnchor;
+attribute float aShed;
+uniform vec2 uRegrow;
+varying float vLight;
+${windGlsl}
+void main() {
+  vec3 move = sway(aAnchor, aMisc.z);
+  // El tallito existe mientras exista su flor: cae con ella y vuelve a crecer con el pimpollo.
+  float open = smoothstep(uRegrow.x, uRegrow.x + uRegrow.y, uTime - aShed);
+  vec3 along = mix(aStem, aPos, position.y * open) + move;
+  // Una cinta finísima que siempre da la cara a quien mira.
+  vec3 side = normalize(cross(aPos - aStem, cameraPosition - along));
+  vec3 world = along + side * position.x * 0.0022 * open;
+  vLight = aMisc.w;
+  gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+}`;
+
 const leafVertex = /* glsl */ `
 attribute vec3 aPos;
 attribute vec4 aQuat;
@@ -221,7 +267,37 @@ export class TreeLayer {
     leaves.frustumCulled = false;
     leaves.name = 'leaves';
 
-    this.object.add(bark, flowerMesh);
+    const stalks = new THREE.Mesh(
+      buildStalks(tree, canopy, sun.dir),
+      new THREE.ShaderMaterial({
+        vertexShader: stalkVertex,
+        fragmentShader: stalkFragment,
+        uniforms: { ...wu, ...sun.uniforms, uBark: { value: new THREE.Color(art.tree.bark) } },
+      }),
+    );
+    stalks.frustumCulled = false;
+    stalks.name = 'stalks';
+
+    // Un tallito por flor: comparte con las corolas todos sus datos, así que cae y rebrota con ellas.
+    const ribbon = new THREE.InstancedBufferGeometry();
+    ribbon.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], 3));
+    ribbon.setIndex([0, 1, 2, 1, 3, 2]);
+    for (const name of ['aPos', 'aMisc', 'aAnchor', 'aShed']) ribbon.setAttribute(name, flowers.getAttribute(name));
+    ribbon.setAttribute('aStem', new THREE.InstancedBufferAttribute(canopy.stem, 3));
+    ribbon.instanceCount = canopy.count;
+    const pedicels = new THREE.Mesh(
+      ribbon,
+      new THREE.ShaderMaterial({
+        vertexShader: pedicelVertex,
+        fragmentShader: stalkFragment,
+        side: THREE.DoubleSide,
+        uniforms: { ...wu, ...sun.uniforms, uBark: { value: new THREE.Color(art.tree.bark) } },
+      }),
+    );
+    pedicels.frustumCulled = false;
+    pedicels.name = 'pedicels';
+
+    this.object.add(bark, flowerMesh, stalks, pedicels);
     if (art.tree.leafy > 0) this.object.add(leaves);
   }
 
@@ -334,6 +410,55 @@ function shadeOf(tree: Tree, anchors: number[], sunDir: THREE.Vector3): Float32A
     shade[i] = Math.exp(-0.55 * blockers);
   }
   return shade;
+}
+
+/**
+ * Los ejes de los racimos, que salen de las ramitas. De ellos cuelga cada
+ * corola por su tallito (ver pedicelVertex). Sin esto las flores parecen
+ * flotar cerca de la rama; cuando caen, queda el eje pelado.
+ */
+function buildStalks(tree: Tree, canopy: Canopy, sunDir: THREE.Vector3): THREE.BufferGeometry {
+  const shade = shadeOf(tree, canopy.anchors, sunDir);
+  const positions: number[] = [], anchors: number[] = [], misc: number[] = [], index: number[] = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3();
+  const u = new THREE.Vector3(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), alt = new THREE.Vector3(1, 0, 0);
+  let anchor = 0;
+  const vertex = (p: THREE.Vector3, ox: THREE.Vector3, oy: THREE.Vector3, cx: number, cy: number) => {
+    const tip = canopy.anchors[anchor];
+    positions.push(p.x + ox.x * cx + oy.x * cy, p.y + ox.y * cx + oy.y * cy, p.z + ox.z * cx + oy.z * cy);
+    anchors.push(tree.pos[tip * 3], tree.pos[tip * 3 + 1], tree.pos[tip * 3 + 2]);
+    misc.push(tree.flex[tip], 0.3 + 0.7 * shade[anchor]);
+    return positions.length / 3 - 1;
+  };
+  // Un prisma de tres caras entre dos puntos, más fino en la punta.
+  const stalk = (r0: number, r1: number) => {
+    d.subVectors(b, a).normalize();
+    u.crossVectors(d, Math.abs(d.y) > 0.9 ? alt : up).normalize();
+    v.crossVectors(d, u);
+    const start = positions.length / 3;
+    for (let i = 0; i < 3; i++) {
+      const th = (i / 3) * Math.PI * 2;
+      vertex(a, u, v, Math.cos(th) * r0, Math.sin(th) * r0);
+      vertex(b, u, v, Math.cos(th) * r1, Math.sin(th) * r1);
+    }
+    for (let i = 0; i < 3; i++) {
+      const p = start + i * 2, q = start + ((i + 1) % 3) * 2;
+      index.push(p, q, p + 1, q, q + 1, p + 1);
+    }
+  };
+
+  for (let i = 0; i < canopy.axisAnchor.length; i++) {
+    anchor = canopy.axisAnchor[i];
+    a.fromArray(canopy.axes, i * 6);
+    b.fromArray(canopy.axes, i * 6 + 3);
+    stalk(0.006, 0.0025);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('aAnchor', new THREE.Float32BufferAttribute(anchors, 3));
+  g.setAttribute('aMisc', new THREE.Float32BufferAttribute(misc, 2));
+  g.setIndex(index);
+  return g;
 }
 
 /**
