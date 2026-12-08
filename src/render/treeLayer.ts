@@ -100,9 +100,9 @@ void main() {
   // comidos, y muy de vez en cuando una amarilla. Solo en zonas del tronco, no parejo.
   float where = smoothstep(0.5, 0.75, noise3(vRest * 2.6 + 40.0));
   float spot = noise3(vRest * 21.0 + 5.0) + 0.25 * (noise3(vRest * 70.0) - 0.5);
-  float lichen = where * smoothstep(0.7, 0.76, spot);
-  vec3 crust = mix(vec3(0.74, 0.78, 0.72), vec3(0.7, 0.66, 0.3), step(0.86, noise3(vRest * 6.0 + 90.0)));
-  albedo = mix(albedo, crust * (0.85 + 0.15 * crack), lichen * 0.62);
+  float lichen = where * smoothstep(0.73, 0.8, spot);
+  vec3 crust = mix(vec3(0.6, 0.63, 0.57), vec3(0.58, 0.55, 0.3), step(0.86, noise3(vRest * 6.0 + 90.0)));
+  albedo = mix(albedo, crust * (0.85 + 0.15 * crack), lichen * 0.38);
   float direct = clamp(dot(n, uSunDir), 0.0, 1.0) * sunlight(vWorld + n * 0.03, 0.003, h * 6.28);
   vec3 ambient = mix(uBounce, uSky, n.y * 0.5 + 0.5) * 1.15 * mix(0.6, 1.0, crack);
   gl_FragColor = vec4(albedo * (uSun * direct + ambient), 1.0);
