@@ -7,10 +7,31 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #b9b2a6; }
       canvas { display: block; width: 100%; height: 100%; }
+      /* La entrada: la escena ya se mueve detrás de un velo, y un clic la abre con sonido. */
+      #intro {
+        position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 1.4rem; padding: 2rem; box-sizing: border-box; text-align: center;
+        font-family: Georgia, 'Times New Roman', serif; color: #3d3550;
+        background: rgba(244, 240, 234, 0.55); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+        transition: opacity 1.6s ease;
+      }
+      #intro.leaving { opacity: 0; pointer-events: none; }
+      #intro h1 { margin: 0; font-size: clamp(2.2rem, 6vw, 3.6rem); font-weight: normal; letter-spacing: 0.04em; }
+      #intro p { margin: 0; max-width: 30rem; font-size: clamp(1rem, 2.2vw, 1.15rem); line-height: 1.6; }
+      #intro button {
+        margin-top: 0.6rem; padding: 0.7rem 2.2rem; font: inherit; font-size: 1.05rem; color: #fff; cursor: pointer;
+        background: #6f55a8; border: 0; border-radius: 999px;
+      }
+      #intro button:hover, #intro button:focus-visible { background: #5c4592; outline: none; }
     </style>
   </head>
   <body>
     <canvas id="scene"></canvas>
+    <div id="intro">
+      <h1>Jacaranda</h1>
+      <p>Un parque de Buenos Aires, una tarde de noviembre. No hay nada que hacer: solo mirar cómo caen las flores. Con sonido es mejor.</p>
+      <button id="begin" type="button">Empezar</button>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

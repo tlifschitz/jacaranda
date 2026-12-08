@@ -32,6 +32,14 @@ if (query.get('mute') === '1') sound.setMuted(true);
 const only = query.get('only');
 if (only === 'buildings' || only === 'doorways' || only === 'wires' || only === 'leaves') sound.only(only);
 
+// La entrada se va con el clic en "Empezar". Ese clic es además el gesto que el
+// navegador exige para dejar sonar la página.
+const intro = document.getElementById('intro');
+document.getElementById('begin')?.addEventListener('click', () => {
+  intro?.classList.add('leaving');
+  window.setTimeout(() => intro?.remove(), 1800);
+});
+
 const loadMs = performance.now() - loadStart;
 
 let last = performance.now();
