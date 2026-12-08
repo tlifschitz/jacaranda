@@ -1,3 +1,4 @@
+import { Canopy, CanopyParams, defaultCanopy } from './canopy';
 import { Carpet } from './carpet';
 import { Flowers, FlowerParams, REST_TILT, defaultFlowerParams } from './flowers';
 import { Rng } from './rng';
@@ -29,6 +30,7 @@ export interface WorldParams {
   prewarm: number;
   wind: WindParams;
   flower: FlowerParams;
+  canopy: CanopyParams;
 }
 
 export const defaultWorld: WorldParams = {
@@ -42,11 +44,13 @@ export const defaultWorld: WorldParams = {
   prewarm: 240,
   wind: defaultWind,
   flower: defaultFlowerParams,
+  canopy: defaultCanopy,
 };
 
 export class World {
   readonly flowers: Flowers;
   readonly carpet: Carpet;
+  readonly canopy: Canopy;
   time = 0;
   private rng: Rng;
   private acc = 0;
@@ -55,6 +59,7 @@ export class World {
   constructor(public params: WorldParams, private tree: Tree) {
     this.rng = new Rng(params.seed);
     this.carpet = new Carpet(params.carpetCapacity);
+    this.canopy = new Canopy(params.canopy, tree);
     this.flowers = new Flowers(params.capacity, params.flower, this.rng, this.carpet);
     this.time = this.pickStart();
     this.layPast();
@@ -98,7 +103,8 @@ export class World {
   private layPast(): void {
     const p = this.params;
     const f = p.flower;
-    const { tips, pos } = this.tree;
+    const canopy = this.canopy;
+    const pos = canopy.pos;
     const rng = this.rng;
     const air = [0, 0, 0], low = [0, 0, 0];
     const bin = 5;
@@ -109,8 +115,10 @@ export class World {
       const n = Math.floor(expected) + (rng.next() < expected % 1 ? 1 : 0);
       for (let k = 0; k < n; k++) {
         const t = t0 + rng.next() * bin;
-        const tip = tips[Math.floor(rng.next() * tips.length)];
-        const tx = pos[tip * 3], ty = pos[tip * 3 + 1], tz = pos[tip * 3 + 2];
+        // Cada flor del suelo dejó un hueco en la copa; los más viejos ya volvieron a florecer.
+        const from = canopy.take(Math.floor(rng.next() * canopy.anchors.length), rng, t);
+        if (from < 0) continue;
+        const tx = pos[from * 3], ty = pos[from * 3 + 1], tz = pos[from * 3 + 2];
         // En el aire: acompaña al viento a medias durante los segundos que tarda en caer.
         windAt(p.wind, tx, ty * 0.6, tz, t, air);
         const fall = (ty / 1.75) * rng.range(0.85, 1.2);
@@ -177,34 +185,26 @@ export class World {
     const n = this.rng.next() < 0.12 ? 2 + Math.floor(this.rng.next() * 2) : 1;
     // Se sueltan donde el viento sacude más: el frente de una ráfaga deja una
     // estela de flores a su paso en lugar de soltarlas parejo en toda la copa.
-    const { tips, pos } = this.tree;
-    let x = 0, y = 0, z = 0, best = -1;
+    const canopy = this.canopy;
+    const nodes = this.tree.pos;
+    let anchor = 0, best = -1;
     for (let k = 0; k < 4; k++) {
-      const tip = tips[Math.floor(this.rng.next() * tips.length)];
-      const cx = pos[tip * 3], cz = pos[tip * 3 + 2];
-      const score = (0.08 + gustAt(p.wind, cx, cz, t)) * this.rng.next();
+      const a = Math.floor(this.rng.next() * canopy.anchors.length);
+      const node = canopy.anchors[a] * 3;
+      const score = (0.08 + gustAt(p.wind, nodes[node], nodes[node + 2], t)) * this.rng.next();
       if (score > best) {
         best = score;
-        x = cx;
-        y = pos[tip * 3 + 1];
-        z = cz;
+        anchor = a;
       }
     }
-    // En algún lugar del racimo que cuelga de esa punta.
-    x += this.rng.gauss() * 0.1;
-    y += this.rng.range(0, 0.3);
-    z += this.rng.gauss() * 0.1;
-    // La rama que la suelta se estaba moviendo con el viento.
-    windAt(p.wind, x, y, z, t, this.push);
     for (let k = 0; k < n; k++) {
-      this.flowers.spawn(
-        x + (k ? this.rng.gauss() * 0.06 : 0),
-        y + (k ? this.rng.gauss() * 0.06 : 0),
-        z + (k ? this.rng.gauss() * 0.06 : 0),
-        t,
-        this.push[0] * 0.35,
-        this.push[2] * 0.35,
-      );
+      // La flor que cae es una de las del racimo: deja su lugar vacío.
+      const i = canopy.take(anchor, this.rng, t);
+      if (i < 0) continue;
+      const x = canopy.pos[i * 3], y = canopy.pos[i * 3 + 1], z = canopy.pos[i * 3 + 2];
+      // La rama que la suelta se estaba moviendo con el viento.
+      windAt(p.wind, x, y, z, t, this.push);
+      this.flowers.spawn(x, y, z, t, this.push[0] * 0.35, this.push[2] * 0.35);
     }
   }
 }

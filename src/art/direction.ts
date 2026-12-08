@@ -52,14 +52,6 @@ export const art = {
   tree: {
     /** Corteza gris parda, casi a contraluz. */
     bark: 0x6e6055,
-    /** Cantidad aproximada de corolas en la copa. */
-    flowers: 28000,
-    /** Algo más grandes que las reales: de lejos, pocas flores grandes leen como muchas chicas. */
-    flowerSize: 0.058,
-    /** Ramas de hasta este radio (m) llevan racimos. */
-    floweringRadius: 0.016,
-    panicleLength: 0.36,
-    panicleWidth: 0.15,
     /** Verde nuevo, algo amarillo: hojas recién salidas. */
     leaf: 0x66803a,
     /** Fracción de ramitas que ya tienen hojas. Pocas: el árbol florece casi pelado. */

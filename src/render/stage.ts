@@ -176,6 +176,7 @@ export class Stage {
   private scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera;
   private flowers: FlowerLayer;
+  private tree: TreeLayer;
   private sun: Sun;
   private gaze: Gaze;
   /** Tiempo de la simulación, compartido por todos los shaders. */
@@ -232,7 +233,7 @@ export class Stage {
     sky.renderOrder = 10;
 
     this.flowers = new FlowerLayer(world.flowers, world.carpet, art, sun, this.time);
-    const treeLayer = new TreeLayer(tree, art, sun, world.params.wind, this.time);
+    const treeLayer = (this.tree = new TreeLayer(tree, world.canopy, art, sun, world.params.wind, this.time));
     const grass = createGrass(art, sun, world.params.wind, this.time);
     this.scene.add(sky, ground, grass, treeLayer.object, createBench(art, sun), this.flowers.object);
 
@@ -252,6 +253,7 @@ export class Stage {
   render(elapsed = 0): void {
     this.gaze.update(Math.min(elapsed, 0.1));
     this.time.value = this.world.time;
+    this.tree.update();
     this.flowers.update();
     this.sun.render(this.renderer);
     this.renderer.render(this.scene, this.camera);

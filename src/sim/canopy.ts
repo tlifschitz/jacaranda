@@ -1,0 +1,126 @@
+import { Rng } from './rng';
+import type { Tree } from './tree';
+
+export interface CanopyParams {
+  /** Cantidad aproximada de corolas en la copa. */
+  flowers: number;
+  /** Algo más grandes que las reales: de lejos, pocas flores grandes leen como muchas chicas. */
+  flowerSize: number;
+  /** Ramas de hasta este radio (m) llevan racimos. */
+  floweringRadius: number;
+  panicleLength: number;
+  panicleWidth: number;
+  /** Segundos que el lugar de una flor caída queda vacío antes de que asome otro pimpollo. */
+  regrowDelay: number;
+  /** Segundos que tarda ese pimpollo en abrirse del todo. */
+  regrowTime: number;
+}
+
+export const defaultCanopy: CanopyParams = {
+  flowers: 28000,
+  flowerSize: 0.058,
+  floweringRadius: 0.016,
+  panicleLength: 0.36,
+  panicleWidth: 0.15,
+  regrowDelay: 600,
+  regrowTime: 900,
+};
+
+const NEVER = -1e6;
+
+/**
+ * Las flores que todavía están en el árbol. Cada flor que cae sale de acá: deja
+ * su lugar vacío en el racimo y, bastante después, un pimpollo nuevo lo ocupa.
+ * El árbol sigue floreciendo, así que nunca se pela, pero los racimos que más
+ * sacude el viento se ven raleados.
+ */
+export class Canopy {
+  /** Nodos del árbol que llevan racimo. */
+  readonly anchors: number[] = [];
+  /** Flores por racimo: las de un mismo racimo son contiguas. */
+  readonly per: number;
+  readonly count: number;
+  readonly pos: Float32Array;
+  readonly quat: Float32Array;
+  /** Hacia dónde mira cada flor respecto del eje de su racimo. */
+  readonly side: Float32Array;
+  readonly size: Float32Array;
+  readonly seed: Float32Array;
+  /** Instante en que cayó la flor que ocupaba cada lugar. */
+  readonly shed: Float32Array;
+  /** Cambia cada vez que cae una flor: el renderer sabe cuándo volver a leer. */
+  version = 0;
+
+  constructor(readonly params: CanopyParams, tree: Tree) {
+    const c = params;
+    const rng = new Rng(tree.count);
+    for (let i = 1; i < tree.count; i++) {
+      if (tree.radius[i] <= c.floweringRadius && tree.pos[i * 3 + 1] > 2.6) this.anchors.push(i);
+    }
+    const per = (this.per = Math.max(15, Math.min(70, Math.round(c.flowers / this.anchors.length))));
+    const n = (this.count = per * this.anchors.length);
+    this.pos = new Float32Array(n * 3);
+    this.quat = new Float32Array(n * 4);
+    this.side = new Float32Array(n * 3);
+    this.size = new Float32Array(n);
+    this.seed = new Float32Array(n);
+    this.shed = new Float32Array(n).fill(NEVER);
+
+    let k = 0;
+    for (const tip of this.anchors) {
+      const tx = tree.pos[tip * 3], ty = tree.pos[tip * 3 + 1], tz = tree.pos[tip * 3 + 2];
+      // La panícula sigue la rama y busca la luz.
+      let ax = tree.tangent[tip * 3], ay = tree.tangent[tip * 3 + 1] + 0.7, az = tree.tangent[tip * 3 + 2];
+      let l = 1 / Math.hypot(ax, ay, az);
+      ax *= l; ay *= l; az *= l;
+      // Dos direcciones perpendiculares al eje.
+      let e1x: number, e1y: number, e1z: number;
+      if (Math.abs(ay) > 0.9) { e1x = 0; e1y = az; e1z = -ay; } else { e1x = -az; e1y = 0; e1z = ax; }
+      l = 1 / Math.hypot(e1x, e1y, e1z);
+      e1x *= l; e1y *= l; e1z *= l;
+      const e2x = ay * e1z - az * e1y, e2y = az * e1x - ax * e1z, e2z = ax * e1y - ay * e1x;
+      const length = c.panicleLength * rng.range(0.7, 1.3);
+      const width = c.panicleWidth * rng.range(0.8, 1.25);
+      for (let j = 0; j < per; j++, k++) {
+        const s = rng.next();
+        const a = rng.next() * Math.PI * 2;
+        // Más ancha en la base, afinada hacia la punta.
+        const r = width * (1 - 0.65 * s) * Math.sqrt(rng.next());
+        const cs = Math.cos(a), sn = Math.sin(a);
+        const sx = e1x * cs + e2x * sn, sy = e1y * cs + e2y * sn, sz = e1z * cs + e2z * sn;
+        this.pos[k * 3] = tx + ax * s * length + sx * r;
+        this.pos[k * 3 + 1] = ty + ay * s * length + sy * r;
+        this.pos[k * 3 + 2] = tz + az * s * length + sz * r;
+        this.side[k * 3] = sx; this.side[k * 3 + 1] = sy; this.side[k * 3 + 2] = sz;
+        // Cada corola mira hacia afuera del racimo y algo hacia abajo.
+        let dx = sx + ax * 0.35 + rng.gauss() * 0.3;
+        let dy = sy + ay * 0.35 - 0.45 + rng.gauss() * 0.3;
+        let dz = sz + az * 0.35 + rng.gauss() * 0.3;
+        l = 1 / Math.hypot(dx, dy, dz);
+        dx *= l; dy *= l; dz *= l;
+        // Rotación que lleva el eje (0,1,0) a esa dirección.
+        const w = Math.max(1 + dy, 1e-4);
+        l = 1 / Math.hypot(dz, dx, w);
+        this.quat[k * 4] = dz * l; this.quat[k * 4 + 1] = 0; this.quat[k * 4 + 2] = -dx * l; this.quat[k * 4 + 3] = w * l;
+        this.size[k] = c.flowerSize * rng.range(0.8, 1.2);
+        this.seed[k] = rng.next();
+      }
+    }
+  }
+
+  /**
+   * Suelta una flor del racimo dado y devuelve cuál, o -1 si en lo que se
+   * probó no quedaba ninguna abierta: un racimo castigado da menos flores.
+   */
+  take(anchor: number, rng: Rng, t: number): number {
+    const grown = this.params.regrowDelay + this.params.regrowTime;
+    for (let k = 0; k < 6; k++) {
+      const i = anchor * this.per + Math.floor(rng.next() * this.per);
+      if (t - this.shed[i] < grown) continue;
+      this.shed[i] = t;
+      this.version++;
+      return i;
+    }
+    return -1;
+  }
+}
