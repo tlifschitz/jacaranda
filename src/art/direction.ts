@@ -56,6 +56,23 @@ export const art = {
   bench: { wood: 0x2f5e3c, legs: 0x2a2f2b, position: [-3.4, 0, 0.9] as const, heading: 0.55 },
 
   /** Bajo el borde de la copa, a la altura de los ojos, mirando hacia el tronco. */
-  camera: { fov: 54, position: [1.4, 1.58, 5.6] as const, target: [-0.5, 2.25, 0] as const },
+  camera: {
+    fov: 54,
+    position: [1.4, 1.58, 5.6] as const,
+    target: [-0.5, 2.25, 0] as const,
+    /** Cuánto mueve la mirada el puntero. Ángulos en radianes, distancias en metros. */
+    gaze: {
+      yaw: 0.16,
+      up: 0.2,
+      down: 0.1,
+      /** Corrimiento lateral del punto de vista: da el paralaje. */
+      shift: 0.07,
+      /** Segundos de retraso con que la mirada sigue al puntero. */
+      lag: 0.45,
+      /** Vaivén propio, sin tocar nada. */
+      drift: 0.0035,
+      breath: 0.004,
+    },
+  },
 };
 export type Art = typeof art;

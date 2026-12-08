@@ -13,9 +13,10 @@ const stage = new Stage(document.getElementById('scene') as HTMLCanvasElement, w
 
 let last = performance.now();
 function frame(now: number): void {
-  world.advance((now - last) / 1000);
+  const elapsed = (now - last) / 1000;
   last = now;
-  stage.render();
+  world.advance(elapsed);
+  stage.render(elapsed);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

@@ -4,6 +4,7 @@ import type { Art } from '../art/direction';
 import type { Tree } from '../sim/tree';
 import { createBench } from './bench';
 import { FlowerLayer } from './flowerLayer';
+import { Gaze } from './gaze';
 import { Sun, sunlightGlsl } from './sun';
 import { TreeLayer } from './treeLayer';
 
@@ -125,6 +126,7 @@ export class Stage {
   private camera: THREE.PerspectiveCamera;
   private flowers: FlowerLayer;
   private sun: Sun;
+  private gaze: Gaze;
   /** Tiempo de la simulación, compartido por todos los shaders. */
   private time = { value: 0 };
 
@@ -134,8 +136,7 @@ export class Stage {
 
     const cam = art.camera;
     this.camera = new THREE.PerspectiveCamera(cam.fov, 1, 0.05, 400);
-    this.camera.position.set(...cam.position);
-    this.camera.lookAt(...cam.target);
+    this.gaze = new Gaze(this.camera, art, canvas);
 
     const sun = new Sun(art);
     this.sun = sun;
@@ -192,7 +193,9 @@ export class Stage {
     this.camera.updateProjectionMatrix();
   }
 
-  render(): void {
+  /** elapsed: segundos reales desde el cuadro anterior. */
+  render(elapsed = 0): void {
+    this.gaze.update(Math.min(elapsed, 0.1));
     this.time.value = this.world.time;
     this.flowers.update();
     this.sun.render(this.renderer);
