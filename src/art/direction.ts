@@ -30,8 +30,8 @@ export const art = {
     grassLight: 0x848f50,
     dirt: 0x8f8162,
     far: 0xa9b8a4,
-    /** Sendero de polvo de ladrillo, rosado. */
-    path: 0xb09488,
+    /** Sendero de piedritas: gris cálido. */
+    path: 0x9a9793,
     /** El lago, a lo lejos: refleja el cielo. */
     lake: 0xa9c6de,
   },

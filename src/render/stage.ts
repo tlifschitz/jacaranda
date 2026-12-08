@@ -194,9 +194,18 @@ void main() {
   grass *= 0.85 + 0.3 * noise(vec2(p.x * 60.0, p.y * 14.0)) * detail;
   vec3 dirt = uDirt * (0.88 + 0.24 * fine);
   vec3 c = mix(dirt, grass, cover);
-  // Sendero: polvo de ladrillo, con el borde comido por el pasto.
+  // Sendero de piedritas, con el borde comido por el pasto.
   float onPath = smoothstep(0.25, 0.75, groundPath(p) + (fine - 0.5) * 0.5 * detail);
-  c = mix(c, uPath * (0.9 + 0.2 * fine), onPath);
+  // Cada piedrita tiene su tono; de lejos se funden en un gris parejo.
+  float near = 1.0 - smoothstep(2.0, 14.0, d);
+  float pebble = noise(p * 85.0) * 0.6 + noise(p * 31.0) * 0.4;
+  vec3 gravel = uPath * (0.74 + 0.52 * mix(0.5, pebble, near));
+  // Algunas más claras y algunas más pardas, como manchas redondeadas.
+  gravel = mix(gravel, uPath * vec3(1.2, 1.17, 1.12), near * smoothstep(0.66, 0.74, noise(p * 52.0 + 17.0)) * 0.7);
+  gravel = mix(gravel, uDirt * 0.75, near * smoothstep(0.7, 0.78, noise(p * 43.0 + 61.0)) * 0.6);
+  // Entre piedra y piedra, sombra.
+  gravel *= 1.0 - 0.22 * near * smoothstep(0.42, 0.3, noise(p * 120.0 + 5.0));
+  c = mix(c, gravel, onPath);
   // Sol moteado por la copa; el cielo llena las sombras.
   float sun = sunlight(vWorld, 0.0065, hash(p * 91.0) * 6.28);
   // Las lomas se leen por la luz: la ladera que mira al sol recibe más.

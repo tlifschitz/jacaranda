@@ -8,14 +8,19 @@
  * se ve. Si se cambia acá, se cambia allá.
  */
 /**
- * El sendero que cruza el parque por detrás del árbol: 1 en el medio, 0 afuera.
+ * El sendero de piedritas: 1 en el medio, 0 afuera. Sale de los pies de quien
+ * mira, pasa junto al tronco por su derecha y se va hacia el horizonte
+ * serpenteando: apenas cerca, y con una curva amplia más allá del árbol.
  * También lo evalúa el shader del suelo, con la misma expresión.
  */
 export function pathAt(x: number, z: number): number {
-  const center = -8.5 + 1.8 * Math.sin(0.11 * x + 0.6) + 0.03 * x;
-  const d = Math.abs(z - center);
-  return Math.min(1, Math.max(0, (1.25 - d) / 0.3));
+  const center = 1.45 + 0.5 * Math.sin(0.16 * z - 0.4) - 2.6 * Math.sin(0.04 * Math.min(z, 0));
+  const d = Math.abs(x - center);
+  return Math.min(1, Math.max(0, (0.5 - d) / 0.14));
 }
+
+/** Entre las piedritas una flor se traba, aunque menos que en el pasto. */
+const GRAVEL_ROUGHNESS = 0.4;
 
 /** Azar fijo por celda de una grilla. Con enteros, para que el shader dé exactamente lo mismo. */
 function cell(x: number, z: number): number {
@@ -46,8 +51,8 @@ export function roughnessAt(x: number, z: number): number {
   const zone = Math.min(1, Math.max(0, (noiseAt(0.11 * x + 5.2, 0.11 * z + 9.4) - 0.3) / 0.4));
   const bare = 0.2 + 0.32 * zone * zone * (3 - 2 * zone);
   const grass = Math.min(1, Math.max(0, (v - bare) * 3.2 + 0.25));
-  // El sendero es liso: ahí las flores no se frenan.
-  return grass * (1 - pathAt(x, z));
+  const path = pathAt(x, z);
+  return grass + (GRAVEL_ROUGHNESS - grass) * path;
 }
 
 /** Lomas anchas y, encima, ondulaciones más chicas. En metros. */
@@ -85,8 +90,8 @@ float groundHeight(vec2 p) {
   return 0.65 * (groundNoise(0.07 * p + vec2(3.3, 8.1)) - 0.5) + 0.2 * (groundNoise(0.21 * p + vec2(19.7, 2.9)) - 0.5) - (${RELIEF_AT_TRUNK.toFixed(7)});
 }
 float groundPath(vec2 p) {
-  float center = -8.5 + 1.8 * sin(0.11 * p.x + 0.6) + 0.03 * p.x;
-  return clamp((1.25 - abs(p.y - center)) / 0.3, 0.0, 1.0);
+  float center = 1.45 + 0.5 * sin(0.16 * p.y - 0.4) - 2.6 * sin(0.04 * min(p.y, 0.0));
+  return clamp((0.5 - abs(p.x - center)) / 0.14, 0.0, 1.0);
 }
 // Aspereza sin el sendero, que el suelo pinta aparte.
 float groundRoughness(vec2 p) {
