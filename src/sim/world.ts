@@ -36,7 +36,7 @@ export interface WorldParams {
 export const defaultWorld: WorldParams = {
   seed: 20261208,
   capacity: 1500,
-  carpetCapacity: 60000,
+  carpetCapacity: 50000,
   dt: 1 / 120,
   dropRate: 0.8,
   gustBoost: 9,

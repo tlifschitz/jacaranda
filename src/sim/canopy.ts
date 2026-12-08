@@ -32,7 +32,7 @@ export const defaultCanopy: CanopyParams = {
   floweringRadius: 0.016,
   panicleLength: 0.36,
   panicleWidth: 0.15,
-  sidePanicles: 6,
+  sidePanicles: 4,
   sideFlowers: 15,
   sideLength: 0.32,
   sideWidth: 0.075,

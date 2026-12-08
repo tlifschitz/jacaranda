@@ -17,6 +17,7 @@ attribute vec4 aQuat;
 attribute vec4 aMisc;
 uniform float uTime;
 uniform float uLife;
+uniform vec3 uNear;
 varying vec3 vNormal;
 varying vec3 vView;
 varying float vAlong;
@@ -27,6 +28,10 @@ ${QUAT_ROTATE}
 ${sunlightGlsl}
 void main() {
   float size = aMisc.x;
+#ifdef HIDE_NEAR
+  // Las de cerca las dibuja otra malla, con más detalle.
+  if (distance(aPos.xz, uNear.xy) < uNear.z) size = 0.0;
+#endif
   // Vida en el suelo, 0..1: fresca, marchita y al final deshecha. En el aire: 0.
   float age = aMisc.z < 0.0 ? 0.0 : clamp((uTime - aMisc.z) / uLife, 0.0, 1.0);
   // Conserva el violeta un buen rato; recién después se apaga y se pone parda.
@@ -164,7 +169,9 @@ export function flowerUniforms(art: Art, sun: Sun) {
  *
  * Las vivas (en el aire o recién caídas) usan la corola detallada y se envían
  * a la placa en cada cuadro. Las de la alfombra usan la corola simplificada y
- * solo se envían cuando entra una nueva: son muchas más y no se mueven.
+ * solo se envían cuando entra una nueva: son muchas más y no se mueven. Las
+ * de la alfombra que quedan a pocos pasos de quien mira se dibujan aparte, con
+ * una corola intermedia: de cerca la simplificada se ve facetada.
  */
 export class FlowerLayer {
   readonly object = new THREE.Group();
@@ -172,15 +179,23 @@ export class FlowerLayer {
   private settled: { geometries: THREE.InstancedBufferGeometry[]; attributes: THREE.InstancedBufferAttribute[] };
   private carpetVersion = -1;
   private carpetHead = -1;
+  private near: { geometry: THREE.InstancedBufferGeometry; pos: Float32Array; quat: Float32Array; misc: Float32Array; attributes: THREE.InstancedBufferAttribute[] };
+  private nearSpot: THREE.Vector3;
 
-  constructor(private flowers: Flowers, private carpet: Carpet, art: Art, sun: Sun, time: { value: number }) {
+  constructor(private flowers: Flowers, private carpet: Carpet, art: Art, sun: Sun, time: { value: number }, eye: THREE.Vector3) {
     const life = { value: flowers.params.groundLife };
+    // Dónde está parado quien mira y hasta qué distancia las flores del piso llevan más detalle.
+    this.nearSpot = new THREE.Vector3(eye.x, eye.z, art.flower.nearDetail);
+    const nearUniform = { value: this.nearSpot };
     const material = new THREE.ShaderMaterial({
       vertexShader: vertex,
       fragmentShader: flowerFragment,
       side: THREE.DoubleSide,
-      uniforms: { uTime: time, uLife: life, ...flowerUniforms(art, sun) },
+      uniforms: { uTime: time, uLife: life, uNear: nearUniform, ...flowerUniforms(art, sun) },
     });
+    const farMaterial = material.clone();
+    farMaterial.defines = { HIDE_NEAR: 1 };
+    farMaterial.uniforms = material.uniforms;
     const shadowMaterial = new THREE.ShaderMaterial({
       vertexShader: shadowVertex,
       fragmentShader: shadowFragment,
@@ -194,6 +209,8 @@ export class FlowerLayer {
       source: { pos: Float32Array; quat: Float32Array; misc: Float32Array },
       shape: THREE.BufferGeometry,
       usage: THREE.Usage,
+      bellMaterial: THREE.Material = material,
+      withShadows = true,
     ) => {
       const aPos = new THREE.InstancedBufferAttribute(source.pos, 3);
       const aQuat = new THREE.InstancedBufferAttribute(source.quat, 4);
@@ -213,15 +230,21 @@ export class FlowerLayer {
       const bells = instanced(shape);
       const shadows = instanced(disc);
       const shadowMesh = new THREE.Mesh(shadows, shadowMaterial);
-      const flowerMesh = new THREE.Mesh(bells, material);
+      const flowerMesh = new THREE.Mesh(bells, bellMaterial);
       shadowMesh.frustumCulled = flowerMesh.frustumCulled = false;
       shadowMesh.renderOrder = 1;
       flowerMesh.renderOrder = 2;
-      this.object.add(shadowMesh, flowerMesh);
-      return { geometries: [bells, shadows], attributes };
+      this.object.add(flowerMesh);
+      if (withShadows) this.object.add(shadowMesh);
+      return { geometries: withShadows ? [bells, shadows] : [bells], attributes };
     };
 
-    this.settled = build(carpet, createCanopyFlowerGeometry(), THREE.StaticDrawUsage);
+    this.settled = build(carpet, createCanopyFlowerGeometry(), THREE.StaticDrawUsage, farMaterial);
+    // Las de cerca: una copia compacta de las flores de la alfombra que caen dentro del radio.
+    const room = Math.min(carpet.capacity, 12000);
+    const copy = { pos: new Float32Array(room * 3), quat: new Float32Array(room * 4), misc: new Float32Array(room * 4) };
+    const near = build(copy, createFlowerGeometry(0.5), THREE.DynamicDrawUsage, material, false);
+    this.near = { geometry: near.geometries[0], ...copy, attributes: near.attributes };
     this.live = build(flowers, createFlowerGeometry(), THREE.DynamicDrawUsage);
   }
 
@@ -242,5 +265,28 @@ export class FlowerLayer {
     }
     this.carpetVersion = c.version;
     this.carpetHead = c.head;
+    this.gatherNear();
+  }
+
+  /** Junta las flores de la alfombra que quedan a pocos pasos. Solo cuando la alfombra cambia. */
+  private gatherNear(): void {
+    const c = this.carpet, n = this.near;
+    const room = n.misc.length / 4;
+    const cx = this.nearSpot.x, cz = this.nearSpot.y, r2 = this.nearSpot.z * this.nearSpot.z;
+    let k = 0;
+    for (let i = 0; i < c.count && k < room; i++) {
+      const dx = c.pos[i * 3] - cx, dz = c.pos[i * 3 + 2] - cz;
+      if (dx * dx + dz * dz >= r2) continue;
+      n.pos.set(c.pos.subarray(i * 3, i * 3 + 3), k * 3);
+      n.quat.set(c.quat.subarray(i * 4, i * 4 + 4), k * 4);
+      n.misc.set(c.misc.subarray(i * 4, i * 4 + 4), k * 4);
+      k++;
+    }
+    n.geometry.instanceCount = k;
+    for (const a of n.attributes) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, k * a.itemSize);
+      a.needsUpdate = true;
+    }
   }
 }

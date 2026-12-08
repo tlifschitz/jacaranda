@@ -37,6 +37,8 @@ export const art = {
   },
 
   flower: {
+    /** Hasta esta distancia de quien mira (m), las flores del piso se dibujan con más detalle. */
+    nearDetail: 2.5,
     /** Lóbulos: violeta azulado del jacarandá, no magenta. */
     lobe: 0x7a63c9,
     lobeAlt: 0x8f79d6,

@@ -251,7 +251,7 @@ export class Stage {
     // El cielo se dibuja al final: lo que queda tapado por el árbol o el suelo no se calcula.
     sky.renderOrder = 10;
 
-    this.flowers = new FlowerLayer(world.flowers, world.carpet, art, sun, this.time);
+    this.flowers = new FlowerLayer(world.flowers, world.carpet, art, sun, this.time, eye);
     const treeLayer = (this.tree = new TreeLayer(tree, world.canopy, art, sun, world.params.wind, this.time));
     const grass = createGrass(art, sun, world.params.wind, this.time);
     this.scene.add(sky, ground, grass, treeLayer.object, createBench(art, sun), this.flowers.object);

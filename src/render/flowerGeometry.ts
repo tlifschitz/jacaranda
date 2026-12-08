@@ -19,17 +19,23 @@ const PROFILE: [number, number][] = [
 ];
 const FLARE_START = 0.75;
 const LOBES = 5;
-const SEGMENTS = LOBES * 5;
+const FULL_SEGMENTS = LOBES * 5;
 const ORIGIN = 0.45;
 
-export function createFlowerGeometry(): THREE.BufferGeometry {
-  const rings = PROFILE.length;
+/**
+ * detail 1 es la corola completa. Con menos, se saltean anillos y gajos: la
+ * misma forma con menos triángulos, para flores que se ven a unos metros.
+ */
+export function createFlowerGeometry(detail = 1): THREE.BufferGeometry {
+  const profile = detail >= 1 ? PROFILE : PROFILE.filter((_, j) => j % 2 === 0 || j === PROFILE.length - 1);
+  const SEGMENTS = detail >= 1 ? FULL_SEGMENTS : LOBES * 3;
+  const rings = profile.length;
   const positions = new Float32Array(rings * SEGMENTS * 3);
   const along = new Float32Array(rings * SEGMENTS);
   const index: number[] = [];
 
   for (let j = 0; j < rings; j++) {
-    const [t, radius] = PROFILE[j];
+    const [t, radius] = profile[j];
     const flare = Math.max(0, (t - FLARE_START) / (1 - FLARE_START));
     for (let i = 0; i < SEGMENTS; i++) {
       const th = (i / SEGMENTS) * Math.PI * 2;
