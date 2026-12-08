@@ -5,6 +5,7 @@ import type { Tree } from '../sim/tree';
 import { createBench } from './bench';
 import { FlowerLayer } from './flowerLayer';
 import { Gaze } from './gaze';
+import { createGrass } from './grassLayer';
 import { Sun, sunlightGlsl } from './sun';
 import { TreeLayer } from './treeLayer';
 
@@ -232,7 +233,8 @@ export class Stage {
 
     this.flowers = new FlowerLayer(world.flowers, world.carpet, art, sun, this.time);
     const treeLayer = new TreeLayer(tree, art, sun, world.params.wind, this.time);
-    this.scene.add(sky, ground, treeLayer.object, createBench(art, sun), this.flowers.object);
+    const grass = createGrass(art, sun, world.params.wind, this.time);
+    this.scene.add(sky, ground, grass, treeLayer.object, createBench(art, sun), this.flowers.object);
 
     this.resize();
     window.addEventListener('resize', () => this.resize());

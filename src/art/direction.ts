@@ -62,6 +62,19 @@ export const art = {
     panicleWidth: 0.15,
   },
 
+  /** Matas de pasto alrededor del árbol. Distancias en metros. */
+  grass: {
+    /** Hasta dónde llegan, desde el tronco. */
+    radius: 13,
+    /** Matas por metro cuadrado. */
+    density: 45,
+    /** Bajo, de parque cortado: las flores quedan a la vista. */
+    height: 0.05,
+    blades: 4,
+    spread: 0.035,
+    width: 0.011,
+  },
+
   bench: { wood: 0x2f5e3c, legs: 0x2a2f2b, position: [-3.4, 0, 0.9] as const, heading: 0.55 },
 
   /** Bajo el borde de la copa, a la altura de los ojos, mirando hacia el tronco. */

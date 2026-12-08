@@ -8,4 +8,3 @@
 
 ## Lugar
 
-- **Pasto.** Sigue siendo un color pintado sobre un plano, sin briznas.
