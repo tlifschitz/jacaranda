@@ -228,6 +228,8 @@ export class Stage {
   private tree: TreeLayer;
   private sun: Sun;
   private gaze: Gaze;
+  /** Campo vertical de la vista elegida, con la pantalla apaisada. */
+  private fov = 50;
   /** Tiempo de la simulación, compartido por todos los shaders. */
   private time = { value: 0 };
 
@@ -236,7 +238,8 @@ export class Stage {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
     const cam = art.camera;
-    this.camera = new THREE.PerspectiveCamera(options.seated ? cam.seated.fov : cam.fov, 1, 0.05, 400);
+    this.fov = options.seated ? cam.seated.fov : cam.fov;
+    this.camera = new THREE.PerspectiveCamera(this.fov, 1, 0.05, 400);
     const sun = new Sun(art);
     this.sun = sun;
 
@@ -313,6 +316,10 @@ export class Stage {
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    // Con la pantalla parada el campo se abre hacia arriba y abajo, para que a
+    // lo ancho no quede una rendija.
+    const half = Math.tan((this.fov * Math.PI) / 360);
+    this.camera.fov = w < h ? Math.min(80, (Math.atan(half * Math.min(h / w, 1.6)) * 360) / Math.PI) : this.fov;
     this.camera.updateProjectionMatrix();
   }
 
