@@ -25,6 +25,9 @@ const stage = new Stage(document.getElementById('scene') as HTMLCanvasElement, w
 // ?mute=1 arranca en silencio; la tecla M lo alterna.
 const sound = new Soundscape(world, art);
 if (query.get('mute') === '1') sound.setMuted(true);
+// ?only=buildings|doorways|wires|leaves deja sonar una sola voz del viento, para oír qué aporta.
+const only = query.get('only');
+if (only === 'buildings' || only === 'doorways' || only === 'wires' || only === 'leaves') sound.only(only);
 
 const loadMs = performance.now() - loadStart;
 
@@ -34,7 +37,7 @@ function frame(now: number): void {
   last = now;
   world.advance(elapsed);
   stage.render(elapsed);
-  sound.update();
+  sound.update(elapsed);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
