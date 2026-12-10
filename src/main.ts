@@ -18,7 +18,10 @@ const canopy = { ...defaultWorld.canopy };
 if (query.has('fill') && Number.isFinite(fill)) canopy.sidePanicles = Math.min(8, Math.max(0, Math.round(fill)));
 // El asiento del banco existe para las flores antes de que caiga la primera.
 placeSeat({ x: art.bench.position[0], z: art.bench.position[2], heading: art.bench.heading, ...art.bench.seat });
-const world = new World({ ...defaultWorld, seed, canopy }, tree);
+// Se entra con el piso limpio y el árbol apurado, para ver cómo se va llenando.
+// ?carpet=1 entra, en cambio, con la alfombra de una hora de flores ya caída.
+const empty = query.get('carpet') === '1' ? {} : { past: 0, prewarm: 0, rush: 25 };
+const world = new World({ ...defaultWorld, seed, canopy, ...empty }, tree);
 // Variantes en exploración: ?view=bench sienta al visitante en el banco; ?shadow=1 le da sombra propia.
 const stage = new Stage(document.getElementById('scene') as HTMLCanvasElement, world, tree, art, {
   seated: query.get('view') === 'bench',

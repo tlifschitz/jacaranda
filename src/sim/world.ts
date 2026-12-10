@@ -27,6 +27,10 @@ export interface WorldParams {
    * una flor en el suelo, así que el piso sigue cubriéndose durante la visita.
    */
   past: number;
+  /** Al empezar con el piso vacío: cuántas veces más seguido caen las flores en el primer instante. */
+  rush: number;
+  /** Segundos en que ese apuro se va apagando. */
+  rushTime: number;
   /** Segundos simulados en detalle antes de mostrar la escena: al entrar ya está viva. */
   prewarm: number;
   wind: WindParams;
@@ -42,6 +46,8 @@ export const defaultWorld: WorldParams = {
   dropRate: 0.8,
   gustBoost: 9,
   past: 4500,
+  rush: 0,
+  rushTime: 90,
   prewarm: 240,
   wind: defaultWind,
   flower: defaultFlowerParams,
@@ -56,6 +62,8 @@ export class World {
   private rng: Rng;
   private acc = 0;
   private push = [0, 0, 0];
+  /** Momento en que empezó la visita. */
+  private start = 0;
 
   constructor(public params: WorldParams, private tree: Tree) {
     this.rng = new Rng(params.seed);
@@ -70,6 +78,7 @@ export class World {
     const coarse = params.dt * 3;
     const steps = Math.round(params.prewarm / coarse);
     for (let i = 0; i < steps; i++) this.step(coarse);
+    this.start = this.time;
   }
 
   /**
@@ -230,8 +239,14 @@ export class World {
    */
   private shed(t: number, dt: number): void {
     const p = this.params;
-    if (this.rng.next() >= this.rateAt(t) * dt) return;
+    // Con el piso vacío el árbol empieza apurado y se va calmando solo.
+    const rush = p.rush > 0 ? 1 + p.rush * Math.exp(-(t - this.start) / p.rushTime) : 1;
+    let due = this.rateAt(t) * dt * rush;
+    for (; due > 0; due -= 1) if (this.rng.next() < due) this.drop(t);
+  }
 
+  private drop(t: number): void {
+    const p = this.params;
     // A veces se sueltan varias juntas desde el mismo racimo.
     const n = this.rng.next() < 0.12 ? 2 + Math.floor(this.rng.next() * 2) : 1;
     const canopy = this.canopy;
