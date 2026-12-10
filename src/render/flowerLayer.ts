@@ -109,7 +109,15 @@ void main() {
   vec3 ambient = mix(uBounce, uSky, n.y * 0.5 + 0.5);
 
   vec3 color = albedo * (uSun * direct * vLight + ambient);
-  color += albedo * albedo * uSun * through * vLight * 1.6;
+  // La luz que atraviesa sale teñida por el pétalo que cruzó, también en la
+  // garganta clara: a contraluz se enciende violeta, no blanca.
+  vec3 crossed = mix(lobe, albedo, brown);
+  color += albedo * crossed * uSun * through * vLight * 1.6;
+
+#ifndef CANOPY
+  // El fondo del tubo queda a resguardo: le llega menos luz que a la boca.
+  if (inside) color *= mix(0.55, 1.0, smoothstep(0.3, 1.0, vAlong));
+#endif
 
   // Borde apenas más claro: sugiere el espesor aterciopelado del pétalo.
   float rim = pow(1.0 - abs(dot(n, normalize(vView))), 3.0);
