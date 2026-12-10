@@ -202,7 +202,8 @@ export class Flowers {
     const reused = this.free.pop();
     if (reused !== undefined) return reused;
     if (this.count < this.capacity) return this.count++;
-    // Sin lugar: se va la que lleva más tiempo en el suelo, que ya casi no se ve.
+    // Sin lugar: la que lleva más tiempo apoyada pasa antes de hora a la
+    // alfombra. Sigue en el piso, donde estaba; solo deja de poder deslizarse.
     let oldest = -1;
     let oldestT = Infinity;
     for (let i = 0; i < this.capacity; i++) {
@@ -212,6 +213,7 @@ export class Flowers {
         oldest = i;
       }
     }
+    if (oldest >= 0) this.carpet.add(this.pos, this.quat, this.misc, oldest);
     return oldest;
   }
 
