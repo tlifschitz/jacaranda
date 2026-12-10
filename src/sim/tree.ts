@@ -27,6 +27,15 @@ export interface TreeParams {
   tipRadius: number;
   /** Inclinación del tronco, rad. */
   lean: number;
+  /** Forma general, para que otros árboles no salgan parecidos al protagonista. */
+  /** Largo del tronco antes de abrirse, en segmentos. */
+  trunk?: number;
+  /** En cuántos brazos se abre. */
+  arms?: number;
+  /** Ancho de la copa respecto del protagonista. */
+  spread?: number;
+  /** Alto de la copa respecto del protagonista. */
+  rise?: number;
 }
 
 export const defaultTree: TreeParams = {
@@ -70,12 +79,15 @@ export function growTree(p: TreeParams = defaultTree): Tree {
   const leanAz = rng.range(0, Math.PI * 2);
   const tx = Math.sin(p.lean) * Math.cos(leanAz), ty = Math.cos(p.lean), tz = Math.sin(p.lean) * Math.sin(leanAz);
   let cur = add(0, 0, 0, -1);
-  for (let k = 0; k < 5; k++) cur = add(px[cur] + tx * D, py[cur] + ty * D, pz[cur] + tz * D, cur);
+  const trunk = p.trunk ?? 5, arms = p.arms ?? 3, spread = p.spread ?? 1, rise = p.rise ?? 1;
+  // Un tronco más largo levanta toda la copa.
+  const lift = (trunk - 5) * D;
+  for (let k = 0; k < trunk; k++) cur = add(px[cur] + tx * D, py[cur] + ty * D, pz[cur] + tz * D, cur);
 
   // Se abre en tres brazos desde abajo.
   const az0 = rng.range(0, Math.PI * 2);
-  for (let k = 0; k < 3; k++) {
-    const az = az0 + (k * Math.PI * 2) / 3 + rng.range(-0.45, 0.45);
+  for (let k = 0; k < arms; k++) {
+    const az = az0 + (k * Math.PI * 2) / arms + rng.range(-0.45, 0.45);
     const el = rng.range(0.7, 1.05);
     let dx = Math.cos(el) * Math.cos(az), dy = Math.sin(el), dz = Math.cos(el) * Math.sin(az);
     let c = cur;
@@ -94,10 +106,10 @@ export function growTree(p: TreeParams = defaultTree): Tree {
   const nLobes = 6;
   for (let k = 0; k < nLobes; k++) {
     const az = (k / nLobes) * Math.PI * 2 + rng.range(-0.35, 0.35);
-    const dist = rng.range(1.7, 3.3);
-    lobes.push([Math.cos(az) * dist, rng.range(4.5, 5.9), Math.sin(az) * dist, rng.range(2.0, 2.9), rng.range(1.3, 1.9)]);
+    const dist = rng.range(1.7, 3.3) * spread;
+    lobes.push([Math.cos(az) * dist, lift + 2.9 + (rng.range(4.5, 5.9) - 2.9) * rise, Math.sin(az) * dist, rng.range(2.0, 2.9) * spread, rng.range(1.3, 1.9) * rise]);
   }
-  lobes.push([tx * 3, 6.3, tz * 3, 2.6, 1.5]);
+  lobes.push([tx * 3, lift + 2.9 + 3.4 * rise, tz * 3, 2.6 * spread, 1.5 * rise]);
 
   const P = p.points;
   const ax = new Float32Array(P), ay = new Float32Array(P), az = new Float32Array(P);
@@ -109,7 +121,7 @@ export function growTree(p: TreeParams = defaultTree): Tree {
       // Más puntos hacia la superficie: la copa florece por fuera.
       const f = 0.45 + 0.55 * Math.sqrt(rng.next());
       x = l[0] + x * n * l[3] * f; y = l[1] + y * n * l[4] * f; z = l[2] + z * n * l[3] * f;
-      if (y < 2.9) continue;
+      if (y < 2.9 + lift) continue;
       ax[i] = x; ay[i] = y; az[i] = z;
       break;
     }

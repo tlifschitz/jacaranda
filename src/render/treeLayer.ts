@@ -91,6 +91,8 @@ void main() {
   float tone = mix(1.0, 0.82 + 0.36 * plate.y, 1.0 - far);
   vec3 albedo = uBark * tone * mix(0.42, 1.0, crack) * (0.92 + 0.16 * grain);
   albedo = mix(albedo, albedo.ggg * vec3(1.02, 1.0, 0.97), 0.35 * step(0.6, plate.y) * (1.0 - far));
+  // De lejos ya no se ven las placas, pero sí los surcos largos de la corteza.
+  albedo *= 1.0 - 0.34 * far * smoothstep(0.35, 0.75, noise3(vRest * vec3(24.0, 5.0, 24.0)));
   // Manchas grandes, más claras o más oscuras, de sol y de años.
   albedo *= 0.88 + 0.24 * noise3(vRest * 2.3 + 11.0);
   // Algo de verdín en las partes que miran al cielo y cerca del suelo.

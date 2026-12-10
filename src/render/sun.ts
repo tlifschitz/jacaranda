@@ -92,6 +92,16 @@ export class Sun {
     this.casters.add(mesh);
   }
 
+  /** Quita todo lo que daba sombra. */
+  clearCasters(): void {
+    this.casters.clear();
+  }
+
+  dispose(): void {
+    this.target.depthTexture?.dispose();
+    this.target.dispose();
+  }
+
   render(renderer: THREE.WebGLRenderer): void {
     if (this.frame++ % this.every) return;
     renderer.setRenderTarget(this.target);

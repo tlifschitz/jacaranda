@@ -36,6 +36,43 @@ export const art = {
     lake: 0xa9c6de,
   },
 
+  /**
+   * Los otros jacarandás del parque: fotos de otros árboles paradas sobre el
+   * pasto. Cada uno: x, z (m) y tamaño respecto del protagonista. Empiezan a
+   * media distancia y se alejan; algunos quedan a los costados y detrás.
+   */
+  grove: {
+    trees: [
+      [-7.5, -11, 0.8], [10, -16, 1.05], [-13.5, -21, 1.15], [20, -22, 0.9], [-4.5, -26, 0.75], [13.5, -29, 1.2],
+      [-21, -14, 1.0], [3, -41, 0.85], [-11, -37, 1.25], [28.5, -37.5, 0.95], [-25.5, -32, 0.8], [21, -45, 1.1],
+      [-34.5, -23, 1.15], [30, -60, 1.2], [23, -65, 0.9], [-17, 4.5, 1.0], [19, 3, 0.85], [-9, 19, 1.15],
+      [11, 22, 0.95], [-23, 23, 1.1], [26, 16.5, 0.8],
+    ] as [number, number, number][],
+    /**
+     * Los árboles que posan para las fotos. Ninguno es el protagonista y cada uno
+     * tiene otra figura: alto y angosto, bajo y abierto, parejo, ladeado. Ninguno de tronco largo.
+     */
+    models: [
+      { seed: 311, lean: 0.05, trunk: 5, arms: 2, spread: 0.72, rise: 1.3 },
+      { seed: 9127, lean: 0.3, trunk: 3, arms: 4, spread: 1.3, rise: 0.75 },
+      { seed: 4405, lean: 0.12, trunk: 4, arms: 3, spread: 1.0, rise: 0.95 },
+      { seed: 2718, lean: 0.36, trunk: 5, arms: 2, spread: 1.12, rise: 1.1 },
+    ],
+    /** Lado de cada foto, en píxeles. */
+    resolution: 768,
+    /** Color del aire que se interpone con la distancia, y cuánto vela a los más lejanos (0 a 1). */
+    haze: 0xa9b8b0,
+    veil: 0,
+    /**
+     * Flores que se ven caer de los árboles hasta esta distancia de quien mira (m):
+     * cuántas lleva cada árbol en reserva y cada cuántos segundos cae cada una.
+     * No se acumulan: desaparecen al tocar el piso.
+     */
+    falling: { within: 48, perTree: 14, every: [9, 34] as const, speed: 1.5, size: 0.05 },
+    /** Violeta de las flores caídas, visto de lejos. */
+    petals: 0x8571cc,
+  },
+
   flower: {
     /** Hasta esta distancia de quien mira (m), las flores del piso se dibujan con más detalle. */
     nearDetail: 2.5,
@@ -134,6 +171,8 @@ export const art = {
     legs: 0x22241f,
     position: [0.45, 0, -3.5] as const,
     heading: 1.514,
+    /** Más bancos a lo largo del sendero: a qué distancia (z) y de qué lado (1 derecha, -1 izquierda), mirando al sendero. */
+    others: [[-13, 1], [-23, -1], [-34, 1], [10, 1]] as [number, number][],
     /** El asiento, para que las flores caigan encima: largo, fondo y altura de su cara de arriba. */
     seat: { length: 1.8, depth: 0.42, height: 0.456 },
   },

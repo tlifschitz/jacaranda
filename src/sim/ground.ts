@@ -15,13 +15,19 @@
  * También lo evalúa el shader del suelo, con la misma expresión.
  */
 export function pathAt(x: number, z: number): number {
-  // Lejos dobla a la derecha, cada vez más, para rodear la laguna en vez de morir en ella.
   const far = Math.max(0, -z - 30);
-  const center = 1.95 + 0.5 * Math.sin(0.16 * z - 0.4) - 2.6 * Math.sin(0.04 * Math.min(z, 0)) + 0.045 * far * far;
+  const center = pathCenter(z);
   // Donde dobla, el ancho se mide a través del sendero y no de costado.
   const turn = 0.09 * far;
   const d = Math.abs(x - center) / Math.sqrt(1 + turn * turn);
   return Math.min(1, Math.max(0, (1 - d) / 0.2));
+}
+
+/** Por dónde pasa el eje del sendero (x) a una distancia z. */
+export function pathCenter(z: number): number {
+  // Lejos dobla a la derecha, cada vez más, para rodear la laguna en vez de morir en ella.
+  const far = Math.max(0, -z - 30);
+  return 1.95 + 0.5 * Math.sin(0.16 * z - 0.4) - 2.6 * Math.sin(0.04 * Math.min(z, 0)) + 0.045 * far * far;
 }
 
 /** Entre las piedritas una flor se traba, aunque menos que en el pasto. */

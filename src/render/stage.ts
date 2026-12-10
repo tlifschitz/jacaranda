@@ -1,10 +1,11 @@
-import { groundGlsl, heightAt } from '../sim/ground';
+import { groundGlsl, heightAt, pathCenter } from '../sim/ground';
 import * as THREE from 'three';
 import type { World } from '../sim/world';
 import type { Art } from '../art/direction';
 import type { Tree } from '../sim/tree';
 import { castViewerShadow, createBench } from './bench';
 import { FlowerLayer } from './flowerLayer';
+import { createGrove } from './grove';
 import { Gaze } from './gaze';
 import { createGrass } from './grassLayer';
 import { Sun, sunlightGlsl } from './sun';
@@ -172,6 +173,9 @@ uniform vec3 uLake;
 uniform vec3 uSunDir;
 uniform vec3 uSun;
 uniform vec3 uSky;
+uniform sampler2D uStain;
+uniform vec3 uStainArea;
+uniform vec3 uPetals;
 varying vec3 vWorld;
 varying vec3 vNormal;
 ${sunlightGlsl}
@@ -206,8 +210,20 @@ void main() {
   // Entre piedra y piedra, sombra.
   gravel *= 1.0 - 0.22 * near * smoothstep(0.42, 0.3, noise(p * 120.0 + 5.0));
   c = mix(c, gravel, onPath);
+  // Los otros jacarandás: su alfombra violeta, despareja, y su sombra.
+  vec2 stain = texture2D(uStain, (p - uStainArea.xy) / uStainArea.z).rg;
+  float fallen = stain.r * smoothstep(0.12, 0.6, stain.r + 0.5 * (noise(p * 0.7) - 0.5) + 0.3 * (noise(p * 2.9) - 0.5));
+  // De lejos es un tinte; a media distancia se distinguen las flores sueltas,
+  // apretadas bajo la copa y cada vez más ralas hacia afuera.
+  float loose = 1.0 - smoothstep(16.0, 50.0, d);
+  float grain = 0.55 * noise(p * 12.0) + 0.45 * noise(p * 29.0);
+  float open = mix(0.86, 0.3, stain.r);
+  float dots = smoothstep(open, open + 0.1, grain) * smoothstep(0.02, 0.12, stain.r);
+  vec3 petal = uPetals * (0.82 + 0.36 * noise(p * 21.0 + 3.0));
+  c = mix(c, petal, mix(0.9 * fallen, 0.95 * dots, loose));
   // Sol moteado por la copa; el cielo llena las sombras.
   float sun = sunlight(vWorld, 0.0065, hash(p * 91.0) * 6.28);
+  sun *= 1.0 - 0.8 * stain.g * (0.75 + 0.25 * noise(p * 1.1));
   // Las lomas se leen por la luz: la ladera que mira al sol recibe más.
   c *= uSun * max(dot(normalize(vNormal), uSunDir), 0.0) * sun + uSky;
   c = mix(c, uFar, smoothstep(12.0, 90.0, d));
@@ -295,6 +311,9 @@ export class Stage {
           uFar: { value: new THREE.Color(art.ground.far) },
           uPath: { value: new THREE.Color(art.ground.path) },
           uLake: { value: new THREE.Color(art.ground.lake) },
+          uStain: { value: null as THREE.Texture | null },
+          uStainArea: { value: new THREE.Vector3(0, 0, 1) },
+          uPetals: { value: new THREE.Color(art.grove.petals) },
           ...sun.uniforms,
         },
       }),
@@ -306,6 +325,22 @@ export class Stage {
     const treeLayer = (this.tree = new TreeLayer(tree, world.canopy, art, sun, world.params.wind, this.time));
     const grass = createGrass(art, sun, world.params.wind, this.time);
     this.scene.add(sky, ground, grass, treeLayer.object, createBench(art, sun), this.flowers.object);
+
+    // Los otros jacarandás: fotos de árboles distintos del protagonista.
+    this.time.value = world.time;
+    const grove = createGrove(this.renderer, art, world.params.canopy, world.params.wind, eye, this.time);
+    ground.material.uniforms.uStain.value = grove.stain;
+    ground.material.uniforms.uStainArea.value = grove.area;
+    this.scene.add(grove.object);
+
+    // Más bancos a lo largo del sendero, a uno y otro lado, mirándolo.
+    for (const [z, side] of art.bench.others) {
+      const slope = pathCenter(z + 0.5) - pathCenter(z - 0.5);
+      const n = Math.hypot(1, slope);
+      // A un costado del eje, medido a través del sendero.
+      const x = pathCenter(z) + (side * 1.5) / n, bz = z - (side * 1.5 * slope) / n;
+      this.scene.add(createBench(art, sun, { x, z: bz, heading: Math.atan2(-side / n, (side * slope) / n) }));
+    }
 
     this.resize();
     window.addEventListener('resize', () => this.resize());

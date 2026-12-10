@@ -44,7 +44,7 @@ void main() {
  * que se echa hacia atrás, sobre dos costados de hierro oscuro. No es un
  * modelo detallado; alcanza con que se lo reconozca.
  */
-export function createBench(art: Art, sun: Sun): THREE.Mesh {
+export function createBench(art: Art, sun: Sun, at?: { x: number; z: number; heading: number }): THREE.Mesh {
   const b = art.bench;
   const parts: THREE.BufferGeometry[] = [];
   // Una pieza recta: ancho (a lo largo del banco), espesor y fondo, girada
@@ -100,9 +100,12 @@ export function createBench(art: Art, sun: Sun): THREE.Mesh {
     geometry,
     new THREE.ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, uniforms: { ...sun.uniforms } }),
   );
-  mesh.position.set(b.position[0], b.position[1] + heightAt(b.position[0], b.position[2]), b.position[2]);
-  mesh.rotation.y = b.heading;
+  const x = at ? at.x : b.position[0], z = at ? at.z : b.position[2];
+  mesh.position.set(x, b.position[1] + heightAt(x, z), z);
+  mesh.rotation.y = at ? at.heading : b.heading;
   mesh.updateMatrixWorld();
+  // Los bancos lejanos quedan fuera de la sombra que se calcula, la del árbol.
+  if (at) return mesh;
   sun.addCaster(
     geometry,
     new THREE.ShaderMaterial({ vertexShader: vertex, fragmentShader: depthFragment, side: THREE.DoubleSide }),
