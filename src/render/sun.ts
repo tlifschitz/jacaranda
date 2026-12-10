@@ -67,7 +67,8 @@ export class Sun {
 
     const center = new THREE.Vector3(0, 3.5, 0);
     const half = 7.5;
-    this.camera = new THREE.OrthographicCamera(-half, half, half, -half, 1, 45);
+    // Con el sol bajo las sombras son largas: hay que mirar más lejos para alcanzarlas.
+    this.camera = new THREE.OrthographicCamera(-half, half, half, -half, 1, s.elevation < 0.5 ? 75 : 45);
     this.camera.position.copy(center).addScaledVector(this.dir, 22);
     this.camera.lookAt(center);
     this.camera.updateMatrixWorld();

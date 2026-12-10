@@ -7,7 +7,8 @@ export const art = {
    * Sol bajo de tarde, de costado y algo a contraluz: las corolas se encienden
    * al trasluz y la sombra de la copa cruza el suelo que se ve.
    */
-  sun: { azimuth: -3.0, elevation: 0.75, color: 0xffd9a6, intensity: 1.75 },
+  /** rays: cuánto se ven los rayos de sol en el aire (0 = sin rayos). disc: si el sol mismo se ve en el cielo. */
+  sun: { azimuth: -3.0, elevation: 0.75, color: 0xffd9a6, intensity: 1.75, rays: 0, disc: 0 },
   /** Luz del cielo: es la que llena las sombras, y por eso son azuladas. */
   sky: { color: 0x9db8e2, intensity: 0.62 },
   /** Luz que rebota del pasto. */
@@ -210,3 +211,17 @@ export const art = {
   },
 };
 export type Art = typeof art;
+
+/**
+ * Atardecer: lo que cambia respecto de la tarde. El sol baja hasta quedar
+ * detrás de la copa, de frente a quien mira; la luz se vuelve naranja, las
+ * sombras largas y azuladas, y los rayos se ven en el aire entre las ramas.
+ */
+export const sunset = {
+  sun: { azimuth: -2.25, elevation: 0.3, color: 0xffcb94, intensity: 1.75, rays: 0.4, disc: 1 },
+  sky: { color: 0x9cb0de, intensity: 0.6 },
+  bounce: { color: 0x858652, intensity: 0.3 },
+  backdrop: { top: 0x5085c9, horizon: 0xe4dccc, glow: 0xffdcae, trees: 0x3b5231, treesFar: 0x93a098, city: 0xbec0bc },
+  ground: { far: 0xb2b7a3, lake: 0xc0c9cc },
+  grove: { haze: 0xb2b7a3 },
+};

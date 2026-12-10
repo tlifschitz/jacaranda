@@ -6,6 +6,7 @@ import type { Tree } from '../sim/tree';
 import { castViewerShadow, createBench } from './bench';
 import { FlowerLayer } from './flowerLayer';
 import { createGrove } from './grove';
+import { Rays } from './rays';
 import { Gaze } from './gaze';
 import { createGrass } from './grassLayer';
 import { Sun, sunlightGlsl } from './sun';
@@ -77,6 +78,7 @@ const skyFragment = /* glsl */ `
 uniform vec3 uTop;
 uniform vec3 uHorizon;
 uniform vec3 uGlow;
+uniform float uDisc;
 uniform vec3 uTrees;
 uniform vec3 uTreesFar;
 uniform vec3 uJacaranda;
@@ -136,7 +138,11 @@ void main() {
 
   vec3 c = mix(uHorizon, uTop, smoothstep(0.0, 0.6, dir.y));
   float toSun = max(dot(dir, uSunDir), 0.0);
-  c += uGlow * (0.22 * pow(toSun, 6.0) + 0.1 * pow(toSun, 2.0));
+  c += uGlow * (0.22 * pow(toSun, 6.0) + 0.1 * pow(toSun, 2.0)) * (1.0 + 0.6 * uDisc);
+  // El sol mismo, cuando está bajo y a la vista.
+  c += uDisc * uGlow * (2.0 * smoothstep(0.9993, 0.9997, toSun) + 0.45 * pow(toSun, 90.0));
+  // Cuánta luz directa sale de este punto del cielo: de ahí nacen los rayos.
+  float shine = uDisc * clamp(pow(toSun, 220.0) + 0.4 * pow(toSun, 20.0), 0.0, 1.0);
 
   if (el < 0.13) {
     // Ciudad: unos pocos bloques, solo en parte del horizonte.
@@ -156,10 +162,12 @@ void main() {
       // Cuanto más lejos, más aire: más claro y más azul.
       leaf = mix(uTreesFar, leaf, mix(0.15, 0.62, f));
       c = mix(c, leaf, t.x);
+      shine *= 1.0 - t.x;
     }
   }
 
-  gl_FragColor = vec4(c, 1.0);
+  // El canal alfa guarda lo opuesto del brillo: todo lo que tapa al sol escribe 1.
+  gl_FragColor = vec4(c, 1.0 - shine);
   #include <colorspace_fragment>
 }`;
 
@@ -248,6 +256,8 @@ export class Stage {
   private fov = 50;
   /** Tiempo de la simulación, compartido por todos los shaders. */
   private time = { value: 0 };
+  /** Rayos de sol en el aire; solo existe cuando la luz los pide. */
+  private rays: Rays | null = null;
 
   constructor(canvas: HTMLCanvasElement, private world: World, tree: Tree, art: Art, options: StageOptions = {}) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
@@ -289,6 +299,7 @@ export class Stage {
           uTop: { value: new THREE.Color(b.top) },
           uHorizon: { value: new THREE.Color(b.horizon) },
           uGlow: { value: new THREE.Color(b.glow) },
+          uDisc: { value: art.sun.disc },
           uTrees: { value: new THREE.Color(b.trees) },
           uTreesFar: { value: new THREE.Color(b.treesFar) },
           uJacaranda: { value: new THREE.Color(b.jacaranda) },
@@ -342,6 +353,7 @@ export class Stage {
       this.scene.add(createBench(art, sun, { x, z: bz, heading: Math.atan2(-side / n, (side * slope) / n) }));
     }
 
+    if (art.sun.rays > 0) this.rays = new Rays(art, sun.dir);
     this.resize();
     window.addEventListener('resize', () => this.resize());
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -359,6 +371,7 @@ export class Stage {
     const half = Math.tan((this.fov * Math.PI) / 360);
     this.camera.fov = w < h ? Math.min(80, (Math.atan(half * Math.min(h / w, 1.6)) * 360) / Math.PI) : this.fov;
     this.camera.updateProjectionMatrix();
+    this.rays?.resize(this.renderer);
   }
 
   /** En un teléfono, deja que el movimiento del aparato guíe la mirada. Llamar desde un toque. */
@@ -373,6 +386,7 @@ export class Stage {
     this.tree.update();
     this.flowers.update();
     this.sun.render(this.renderer);
-    this.renderer.render(this.scene, this.camera);
+    if (this.rays) this.rays.render(this.renderer, this.scene, this.camera);
+    else this.renderer.render(this.scene, this.camera);
   }
 }

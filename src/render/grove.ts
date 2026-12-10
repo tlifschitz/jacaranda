@@ -109,9 +109,12 @@ export function createGrove(
     top += 1.3;
     const camera = new THREE.OrthographicCamera(-radius, radius, top / 2, -top / 2, 1, 80);
     stage.add(layer.object);
-    // De frente y de atrás; la de atrás se usa espejada, así el lado del sol queda donde debe.
-    for (const turn of [0, Math.PI]) {
-      const a = toTree + turn + (seed % 7) * 0.09;
+    // Dos vistas: una de frente y otra desde el lado opuesto respecto del sol,
+    // que se usa espejada. Así en las dos el sol queda donde debe.
+    const front = toTree + (seed % 7) * 0.09;
+    const sunAt = Math.atan2(sunDir.x, sunDir.z) + Math.PI;
+    for (const turn of [0, 1]) {
+      const a = turn ? 2 * sunAt - front : front;
       camera.position.set(-Math.sin(a) * 40, top / 2, -Math.cos(a) * 40);
       camera.lookAt(0, top / 2, 0);
       renderer.setRenderTarget(film);

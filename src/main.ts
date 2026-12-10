@@ -1,4 +1,4 @@
-import { art } from './art/direction';
+import { art as afternoon, sunset, type Art } from './art/direction';
 import { Soundscape } from './audio/soundscape';
 import { Stage } from './render/stage';
 import { growTree } from './sim/tree';
@@ -10,6 +10,11 @@ const query = new URLSearchParams(location.search);
 const requested = Number(query.get('seed'));
 const seed = Number.isFinite(requested) && requested > 0 ? requested : (Math.random() * 2 ** 31) | 0;
 // El árbol es siempre el mismo; lo que cambia en cada visita es lo que le pasa.
+// ?light=sunset prueba el atardecer: sol bajo y naranja, con rayos entre las ramas.
+const art: Art = structuredClone(afternoon);
+if (query.get('light') === 'sunset') {
+  for (const [group, values] of Object.entries(sunset)) Object.assign(art[group as keyof Art], values);
+}
 const loadStart = performance.now();
 const tree = growTree();
 // ?fill=N prueba otra cantidad de racimos extra por ramita (0 a 8).
